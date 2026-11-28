@@ -583,7 +583,7 @@ text {
    exported SVG opened in Preview, the line ran through the label and its
    letters came out uneven. Chromium and Firefox never showed it. */
 .tv-edge-stereotype { font-size: ${font.edgeStereotype}px; fill-opacity: 0.78; }
-.tv-marker { fill: ${theme.surface}; stroke: ${theme.line}; stroke-width: 1.2; }
+.tv-marker { fill: ${theme.marker ?? theme.surface}; stroke: ${theme.line}; stroke-width: 1.2; }
 .tv-arrow { fill: none; stroke: ${theme.line}; stroke-width: 1.2; }
 .tv-reading { fill: ${theme.text}; stroke: none; }
 .tv-lock { fill: none; stroke: ${theme.muted}; stroke-width: 1.1; stroke-linecap: round; }

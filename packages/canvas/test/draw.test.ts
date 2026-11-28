@@ -6,6 +6,7 @@ import { distanceToPath, segmentHitsRect } from '../src/geometry.js';
 import { handlesFor } from '../src/handles.js';
 import { derivationLine, drawTrees, labelWidth, render } from '../src/render.js';
 import { curvedRoute, pathData, roundedRoute, routeEdge } from '../src/route.js';
+import { darkTheme, lightTheme } from '../src/theme.js';
 import { FONT, multiplicityLabel, sizeOf, textWidth, wrappedAttributeLines } from '../src/measure.js';
 
 const display = { ...defaultDisplayOptions };
@@ -424,6 +425,19 @@ describe('drawing', () => {
         expect(opaque.svg).toContain(backdrop);
         expect(transparent.svg).not.toContain(backdrop);
         expect(transparent.svg).not.toContain('stroke="#f7f6f2"');
+    });
+
+    test('fills a hollow arrowhead white on a dark diagram', () => {
+        const view = model();
+        const positions = placeNewNodes(view, Object.fromEntries(
+            view.nodes.map(node => [node.id, sizeOf(node, display)])
+        ), {});
+        // Exported, a dark diagram is read off its canvas, where a triangle
+        // filled with the near-black surface read as solid, not hollow.
+        expect(render({ view, positions, display, theme: darkTheme }).svg)
+            .toContain('.tv-marker { fill: #ffffff;');
+        expect(render({ view, positions, display, theme: lightTheme }).svg)
+            .toContain(`.tv-marker { fill: ${lightTheme.surface};`);
     });
 
     test('measures and renders the selected portable font preset', () => {

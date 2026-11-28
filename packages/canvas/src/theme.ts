@@ -16,6 +16,14 @@ export interface Theme {
     accent: string;
     /** Ink on a nature fill, which stays light whatever the theme is. */
     onFill: string;
+    /**
+     * The inside of a hollow arrowhead -- a generalization's triangle, a
+     * parthood's diamond. The surface when absent. The dark surface is near
+     * black, and an exported dark diagram is read off the canvas it was drawn
+     * on -- on a page, a slide, with a transparent background -- where a
+     * triangle filled with it reads as solid black rather than hollow.
+     */
+    marker?: string;
 }
 
 export const lightTheme: Theme = {
@@ -35,5 +43,6 @@ export const darkTheme: Theme = {
     muted: '#a29c91',
     line: '#c9c4bb',
     accent: '#6fd0c4',
-    onFill: '#1f1c17'
+    onFill: '#1f1c17',
+    marker: '#ffffff'
 };
