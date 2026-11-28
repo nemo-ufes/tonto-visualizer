@@ -47,10 +47,22 @@ export interface EdgeRoute {
     labelOffset?: Point;
 }
 
+/** Which picture an ontology manifest's view is: its packages or its classes. */
+export type ViewDiagram = 'packages' | 'classes';
+
 export interface ViewFile {
     version: number;
     /** The package the view is centred on, when it follows one. */
     focus?: string;
+    /**
+     * Which diagram the view draws, for a model that has two. A manifest is
+     * drawn as its packages or as their classes, and that used to be read off
+     * the view's name: the default view was the packages, one named `classes`
+     * the classes, and so any other named view was the packages -- a class
+     * diagram saved under a name of its own reopened as a package diagram.
+     * Absent in a file written before this, where the name still decides.
+     */
+    diagram?: ViewDiagram;
     content: ContentOptions;
     display: DisplayOptions;
     layout: LayoutOptions;
@@ -98,6 +110,7 @@ export function readViewFile(raw: unknown): ViewFile {
     return {
         version: VIEW_FILE_VERSION,
         ...(typeof source.focus === 'string' ? { focus: source.focus } : {}),
+        ...(oneOf(source.diagram, ['packages', 'classes']) ? { diagram: source.diagram } : {}),
         content: readContentOptions(source.content),
         display: readDisplayOptions(source.display),
         layout: readLayoutOptions(source.layout),

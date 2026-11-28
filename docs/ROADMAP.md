@@ -34,9 +34,10 @@ views/
 
 The association is intentionally lexical and local. A named view of
 `employment.tonto` is `views/employment.<name>.tontoview`. The view continues to
-contain only content choices, positions, routes and display options; the
-filename identifies its model, so version 1 of the file format does not need
-another path that can go stale when a repository moves. The folder and default
+contain only content choices, positions, routes and display options -- and,
+for an ontology manifest, which of its two diagrams it draws; the filename
+identifies its model, so version 1 of the file format does not need another
+path that can go stale when a repository moves. The folder and default
 view are created lazily, only after the modeller changes the automatic result.
 
 ### Tasks
@@ -48,7 +49,12 @@ view are created lazily, only after the modeller changes the automatic result.
 - [x] Cover filename normalization, discovery and copied state with tests.
 - [x] Keep views under `views/` and create no file for an untouched automatic layout.
 - [x] Put the view switcher in the panel toolbar as well as the command palette.
-- [ ] Create an empty named view as an alternative to copying the current one.
+- [x] Create an empty named view as an alternative to copying the current one.
+- [x] Offer the Views button with a single view, so the first named view can
+  be made from the panel.
+- [x] Record a manifest view's diagram in its file, so a class diagram saved
+  under a name of its own does not reopen as the package diagram.
+- [x] Refuse a view name whose file is another model's default view.
 - [ ] Rename and delete named views with explicit, recoverable file operations.
 - [x] Move a model's default and named views with it when it is renamed or
   moved in the editor, as part of the rename's own edit.

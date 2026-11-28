@@ -40,6 +40,12 @@ export type ToPanel =
         packages: string[];
         /** The Views chooser is useful only when this model has saved alternatives. */
         hasMultipleViews: boolean;
+        /**
+         * The host can make another view of this model, so the Views button
+         * is worth showing with only one. Optional, so a host that keeps no
+         * views of its own is not handed a button that does nothing.
+         */
+        canCreateViews?: boolean;
         /** Present for a bundled ontology manifest, whose package and class diagrams are switchable. */
         ontologyName?: string;
         ontologyDiagram?: 'packages' | 'classes';

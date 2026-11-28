@@ -17,7 +17,7 @@
  */
 
 import * as vscode from 'vscode';
-import type { EdgeRoute, Placement, Renames, ViewFile } from 'tonto-view';
+import type { EdgeRoute, Placement, Renames, ViewDiagram, ViewFile } from 'tonto-view';
 import { emptyViewFile, readViewFile, renameInViewFile } from 'tonto-view';
 
 /** How far back a view can be taken. Each entry is a whole `ViewFile`. */
@@ -107,11 +107,14 @@ export class ViewStore {
         this.uri = uri;
     }
 
-    /** Copies the current view deliberately, even when automatic saving is off. */
-    async copyTo(uri: vscode.Uri): Promise<void> {
+    /**
+     * Copies the current view deliberately, even when automatic saving is off.
+     * `change` is what the copy says differently: which diagram it is, which
+     * a view read from a legacy file does not say of itself.
+     */
+    async copyTo(uri: vscode.Uri, change: Partial<ViewFile> = {}): Promise<void> {
         await this.write();
-        const text = JSON.stringify(this.file, undefined, 2) + '\n';
-        await writeViewFile(uri, Buffer.from(text, 'utf8'));
+        await createViewFile(uri, { ...this.file, ...change });
     }
 
     /**
@@ -418,6 +421,39 @@ export async function viewChoicesFor(modelUri: vscode.Uri): Promise<ViewChoice[]
     }, ...named];
 }
 
+/**
+ * Writes a view the modeller has just made, whatever automatic saving says:
+ * making it is the deliberate act, and a new view that existed only until
+ * the panel moved on would not be in the list to come back to.
+ */
+export async function createViewFile(uri: vscode.Uri, file: ViewFile): Promise<void> {
+    await writeViewFile(uri, Buffer.from(JSON.stringify(file, undefined, 2) + '\n', 'utf8'));
+}
+
+/**
+ * The model a named view of `modelUri` would be mistaken for, if any.
+ *
+ * Beside `employment.tonto` and `employment.v2.tonto`, the view of
+ * `employment` named `v2` and the default view of `employment.v2` are the
+ * same file, `views/employment.v2.tontoview`. Discovery already gives that
+ * file to the longer model; a view made under that name would overwrite its
+ * arrangement, and then not be listed as this model's at all.
+ */
+export async function modelClaimingView(modelUri: vscode.Uri, name: string): Promise<string | undefined> {
+    const slash = modelUri.path.lastIndexOf('/');
+    const stem = modelUri.path.slice(slash + 1).replace(/\.tonto$/i, '');
+    const claimant = `${stem}.${name}.tonto`;
+    let entries: [string, vscode.FileType][] = [];
+    try {
+        entries = await vscode.workspace.fs.readDirectory(modelUri.with({ path: modelUri.path.slice(0, slash + 1) }));
+    } catch {
+        return undefined;
+    }
+    const found = entries.find(([file, type]) => type === vscode.FileType.File
+        && file.toLowerCase() === claimant.toLowerCase());
+    return found?.[0];
+}
+
 async function writeViewFile(uri: vscode.Uri, bytes: Uint8Array): Promise<void> {
     const slash = uri.path.lastIndexOf('/');
     await vscode.workspace.fs.createDirectory(uri.with({ path: uri.path.slice(0, slash || 1) }));
@@ -443,6 +479,15 @@ export async function viewFileExists(uri: vscode.Uri): Promise<boolean> {
             return false;
         }
     }
+}
+
+/**
+ * Which diagram a view of a manifest draws: what the file says, else what
+ * its name said before files said it -- `classes` the class diagram, any
+ * other the packages.
+ */
+export function diagramOfView(file: Pick<ViewFile, 'diagram'>, name: string | undefined): ViewDiagram {
+    return file.diagram ?? (name === 'classes' ? 'classes' : 'packages');
 }
 
 export function labelOfView(name: string): string {

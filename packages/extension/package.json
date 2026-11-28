@@ -81,8 +81,13 @@
                 "category": "Tonto"
             },
             {
+                "command": "tonto.viz.newView",
+                "title": "New Diagram View",
+                "category": "Tonto"
+            },
+            {
                 "command": "tonto.viz.saveNamedView",
-                "title": "Save Diagram as Named View",
+                "title": "Duplicate Diagram View",
                 "category": "Tonto"
             },
             {
@@ -116,6 +121,10 @@
                 },
                 {
                     "command": "tonto.viz.openView",
+                    "when": "tontoVizOpen"
+                },
+                {
+                    "command": "tonto.viz.newView",
                     "when": "tontoVizOpen"
                 },
                 {

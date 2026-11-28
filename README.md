@@ -69,10 +69,13 @@ To use the CLI alongside the Tonto language server in Vim or Neovim, see the
 Development builds, versioning and releases follow tonto's own procedure; see
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-With a diagram open, **Tonto: Save Diagram as Named View** copies its current
-content and arrangement to a named file such as
-`views/employment.core-taxonomy.tontoview`. **Tonto: Open Diagram View**
-switches between that model's default and named views.
+A model can have several diagrams. The panel's **Views** button lists them
+and makes new ones: **New View** draws the same content afresh -- the same
+packages, filters and display options, nothing placed or hidden -- and
+**Duplicate View** copies the current one, arrangement included. Each is a
+named file such as `views/employment.core-taxonomy.tontoview`. The same
+actions are in the command palette as **Tonto: New Diagram View**, **Tonto:
+Duplicate Diagram View** and **Tonto: Open Diagram View**.
 Renaming or moving a model in VS Code takes its views along, in the same
 edit as the rename, so undoing the rename puts them back too.
 

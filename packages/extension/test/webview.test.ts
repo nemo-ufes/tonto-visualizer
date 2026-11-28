@@ -486,6 +486,29 @@ describe('the webview and its host protocol', () => {
         expect(posted('chooseView').at(-1)).toEqual({ type: 'chooseView' });
     });
 
+    /**
+     * With only the default view the button used to be hidden, and the first
+     * other view could not be made from the diagram. A host that can make one
+     * says so; one that keeps no views is not handed a button that does nothing.
+     */
+    test('offers the Views button when the host can make a view, even with only one', () => {
+        const views = document.getElementById('views')!;
+        const send = (extra: object) => window.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'model', view, positions: {}, routes: {},
+            display: defaultDisplayOptions, content: defaultContentOptions, layout: defaultLayoutOptions,
+            packages: ['Sample'], hasMultipleViews: false, filters: [], ...extra
+        } }));
+
+        send({});
+        expect(views.hidden).toBe(true);
+        send({ canCreateViews: true });
+        expect(views.hidden).toBe(false);
+        send({ hasMultipleViews: true });
+        expect(views.hidden).toBe(false);
+        send({ canCreateViews: true, workspaceDiagram: 'classes' });
+        expect(views.hidden).toBe(true);
+    });
+
     test('does not offer to hide lines outside the association filter', () => {
         const specialization = {
             ...view,

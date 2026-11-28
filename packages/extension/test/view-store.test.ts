@@ -14,7 +14,7 @@ vi.mock('vscode', () => ({
 }));
 
 import {
-    ViewStore, viewChoicesFor, viewFileExists, viewNameFor, viewNameOf, viewToShow, viewUriFor
+    createViewFile, diagramOfView, modelClaimingView, ViewStore, viewChoicesFor, viewFileExists, viewNameFor, viewNameOf, viewToShow, viewUriFor
 } from '../src/view-store.js';
 
 const personToHuman = {
@@ -371,6 +371,64 @@ describe('the view store', () => {
         // A document nothing is known about opens in its default view.
         expect(viewToShow(other as never, undefined, showing, seen).path)
             .toBe('/workspace/views/parties.tontoview');
+    });
+
+    test('says which diagram a copy draws when asked to', async () => {
+        const store = await ViewStore.open(modelUri() as never, 'Sample', false);
+
+        await store.copyTo(viewUriFor(modelUri() as never, 'core'), { diagram: 'classes' });
+
+        const [, bytes] = filesystem.writeFile.mock.calls[0]!;
+        expect(JSON.parse(Buffer.from(bytes as Uint8Array).toString('utf8'))).toMatchObject({
+            focus: 'Sample', diagram: 'classes'
+        });
+    });
+
+    /**
+     * A view that was just made is written at once, even with automatic saving
+     * off: otherwise it existed until the panel moved on, and was then not in
+     * the list to come back to.
+     */
+    test('writes a new view as soon as it is made', async () => {
+        await createViewFile(viewUriFor(modelUri() as never, 'roles'), {
+            version: 1, diagram: 'classes',
+            content: { scope: 'file', showExternalReferences: true, showDatatypes: true, showGensets: true, derivedMaterialMode: 'both' },
+            display: {} as never, layout: {} as never, nodes: {}, edges: {}
+        });
+
+        expect(filesystem.createDirectory.mock.calls[0]![0].path).toBe('/workspace/views');
+        const [uri, bytes] = filesystem.writeFile.mock.calls[0]!;
+        expect(uri.path).toBe('/workspace/views/model.roles.tontoview');
+        expect(JSON.parse(Buffer.from(bytes as Uint8Array).toString('utf8'))).toMatchObject({ diagram: 'classes', nodes: {} });
+    });
+
+    /**
+     * `views/employment.v2.tontoview` is both the view of `employment` named
+     * `v2` and the default view of `employment.v2.tonto`; the second model
+     * owns it, and a view made under that name would overwrite its arrangement.
+     */
+    test('names the model a proposed view name belongs to', async () => {
+        filesystem.readDirectory.mockResolvedValue([
+            ['employment.tonto', 1],
+            ['employment.V2.tonto', 1],
+            ['views', 2]
+        ]);
+        const employment = modelUri('/workspace/employment.tonto') as never;
+
+        expect(await modelClaimingView(employment, 'v2')).toBe('employment.V2.tonto');
+        expect(await modelClaimingView(employment, 'roles')).toBeUndefined();
+    });
+
+    /**
+     * A manifest's class diagram saved as "Core taxonomy" reopened as its
+     * package diagram, because only the name `classes` meant classes.
+     */
+    test('draws the diagram a view says, and reads an older view by its name', () => {
+        expect(diagramOfView({ diagram: 'classes' }, 'core-taxonomy')).toBe('classes');
+        expect(diagramOfView({ diagram: 'packages' }, 'classes')).toBe('packages');
+        expect(diagramOfView({}, 'classes')).toBe('classes');
+        expect(diagramOfView({}, 'core-taxonomy')).toBe('packages');
+        expect(diagramOfView({}, undefined)).toBe('packages');
     });
 
     test('checks whether a proposed named view already exists', async () => {

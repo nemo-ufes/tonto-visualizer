@@ -30,7 +30,7 @@ export const PANEL_BODY = `<div id="shell">
         <button id="hide" title="Hide the selected classes or associations" disabled>Hide</button>
         <button id="optionsButton" title="What is drawn">⚙</button>
         <button id="exportButton" title="Export as SVG or PNG">Export</button>
-        <button id="views" title="Choose a view of this model">Views</button>
+        <button id="views" title="Choose a view of this model, or make another">Views</button>
         <button id="ontologyDiagram" title="Switch ontology diagram" hidden>Classes</button>
         <span class="spacer"></span>
         <span id="busy" class="busy" hidden></span>

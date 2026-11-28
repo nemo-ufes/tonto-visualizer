@@ -129,7 +129,7 @@ window.addEventListener('message', event => {
         ontologyDiagram = message.workspaceDiagram ?? message.ontologyDiagram ?? 'packages';
         layout = message.layout;
         packages = message.packages;
-        element('views').hidden = !!message.workspaceDiagram || !message.hasMultipleViews;
+        element('views').hidden = !!message.workspaceDiagram || !(message.hasMultipleViews || message.canCreateViews);
         if (ontologyDiagramButton) {
             ontologyDiagramButton.hidden = !message.ontologyName && !message.workspaceDiagram;
             ontologyDiagramButton.textContent = ontologyDiagram === 'packages' ? 'Classes' : 'Packages';

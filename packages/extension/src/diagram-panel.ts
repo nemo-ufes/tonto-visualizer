@@ -7,10 +7,10 @@
  */
 
 import * as vscode from 'vscode';
-import type { ContentOptions, DisplayOptions, ViewModel, ViewRelation } from 'tonto-view';
+import type { ContentOptions, DisplayOptions, ViewDiagram, ViewFile, ViewModel, ViewRelation } from 'tonto-view';
 import {
-    contentAfter, derive, derivePackages, deriveWorkspacePackages, expandInverseIds, filterDerivedMaterial, idsAtSource,
-    nodesInSelection, PackageNames, packagesInScope, reconcile, renamedId, renamesBetween
+    contentAfter, derive, derivePackages, deriveWorkspacePackages, emptyViewFile, expandInverseIds, filterDerivedMaterial,
+    idsAtSource, nodesInSelection, PackageNames, packagesInScope, reconcile, renamedId, renamesBetween
 } from 'tonto-view';
 import { ViewSession } from 'tonto-view/session';
 import type { ViewMove } from './rename.js';
@@ -22,7 +22,8 @@ import { isWithinFolder } from './paths.js';
 import type { FilterItem, FromPanel, Rect, ToPanel } from './protocol.js';
 import { routesAffectedBy, safeRestoredPlacements } from './restoration.js';
 import {
-    labelOfView, ViewStore, viewChoicesFor, viewFileExists, viewNameFor, viewNameOf, viewToShow, viewUriFor
+    createViewFile, diagramOfView, labelOfView, modelClaimingView, ViewStore, viewChoicesFor, viewFileExists,
+    viewNameFor, viewNameOf, viewToShow, viewUriFor
 } from './view-store.js';
 import { PANEL_BODY } from './webview/skeleton.js';
 import { ViewRenames } from './view-renames.js';
@@ -336,7 +337,6 @@ export class DiagramPanel {
                 : undefined,
             this.viewOfDocument
         );
-        this.ontologyDiagram = viewNameFor(document.uri, viewUri) === 'classes' ? 'classes' : 'packages';
         const generation = ++this.generation;
         this.layoutRequest += 1;
         clearTimeout(this.pending);
@@ -369,6 +369,7 @@ export class DiagramPanel {
         this.viewOfDocument.set(document.uri.toString(), viewUri);
         this.hasMultipleViews = hasMultipleViews;
         this.panel.title = this.diagramTitle(document.uri, viewUri);
+        this.ontologyDiagram = diagramOfView(store.state, viewNameFor(document.uri, viewUri));
         this.session = session;
         this.store = store;
         this.startReading(folder);
@@ -420,7 +421,14 @@ export class DiagramPanel {
         }
     }
 
-    /** Chooses another arrangement over the current model. */
+    /**
+     * The Views menu: another arrangement of the current model, or a new one.
+     *
+     * Making a view is offered here as well as in the palette, because the
+     * panel is where somebody looking at a diagram looks for another one, and
+     * the chooser used to appear only once a second view existed -- so the
+     * first could not be made from the diagram at all.
+     */
     async chooseView(): Promise<void> {
         const document = this.document;
         if (!document) {
@@ -430,16 +438,60 @@ export class DiagramPanel {
         // Which one is open is said in its own row rather than by moving it to
         // the top: the list is short and in a settled order, and a name a
         // reader is looking for should be where it was last time.
-        const choices = (await viewChoicesFor(document.uri)).map(choice =>
-            choice.uri.toString() === open
-                ? { ...choice, description: `${choice.description} — open` }
-                : choice);
+        const choices: Array<vscode.QuickPickItem & { uri?: vscode.Uri; action?: 'new' | 'duplicate' }> = [
+            { label: '$(add) New View…', description: 'the same content, arranged afresh', action: 'new' },
+            { label: '$(copy) Duplicate View…', description: 'this view and its arrangement, under a new name', action: 'duplicate' },
+            { label: 'Views', kind: vscode.QuickPickItemKind.Separator },
+            ...(await viewChoicesFor(document.uri)).map(choice =>
+                choice.uri.toString() === open
+                    ? { ...choice, description: `${choice.description} — open` }
+                    : choice)
+        ];
         const picked = await vscode.window.showQuickPick(choices, {
-            title: 'Open Diagram View',
-            placeHolder: 'Choose an arrangement of this model'
+            title: 'Diagram Views',
+            placeHolder: 'Choose an arrangement of this model, or make another'
         });
-        if (picked) {
+        if (picked?.action === 'new') {
+            await this.newView();
+        } else if (picked?.action === 'duplicate') {
+            await this.saveAsNamedView();
+        } else if (picked?.uri && document === this.document) {
             await this.show(document, picked.uri);
+        }
+    }
+
+    /**
+     * A new view of what the current one draws: the same packages, filters
+     * and display options, with nothing placed, routed or hidden, so it opens
+     * arranged automatically -- the same content, drawn again.
+     */
+    async newView(): Promise<void> {
+        const document = this.document;
+        const store = this.store;
+        if (!document || !store) {
+            return;
+        }
+        const target = await this.askViewName(document, store, 'New Diagram View', 'Roles and relators');
+        if (!target || store !== this.store || document !== this.document) {
+            return;
+        }
+        const { hidden: _hidden, ...content } = store.state.content;
+        const file: ViewFile = {
+            ...emptyViewFile(store.state.focus),
+            diagram: this.viewDiagram(),
+            content,
+            display: { ...store.state.display },
+            layout: { ...store.state.layout }
+        };
+        try {
+            await createViewFile(target, file);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            vscode.window.showErrorMessage(`Could not create the view: ${message}`);
+            return;
+        }
+        if (store === this.store && document === this.document) {
+            await this.show(document, target);
         }
     }
 
@@ -450,34 +502,15 @@ export class DiagramPanel {
         if (!document || !store) {
             return;
         }
-        const entered = await vscode.window.showInputBox({
-            title: 'Save Diagram as Named View',
-            prompt: "The view is stored under the model's views folder and can be committed with it.",
-            placeHolder: 'Core taxonomy',
-            validateInput: value => viewNameOf(value) ? undefined : 'Enter a name containing a letter or number.'
-        });
-        if (entered === undefined) {
+        const target = await this.askViewName(document, store, 'Duplicate Diagram View', 'Core taxonomy');
+        if (!target || store !== this.store || document !== this.document) {
             return;
-        }
-        const name = viewNameOf(entered);
-        if (!name) {
-            return;
-        }
-        const target = viewUriFor(document.uri, name);
-        if (store.location.toString() === target.toString()) {
-            vscode.window.showInformationMessage(`This is already the ${labelOfView(name)} view.`);
-            return;
-        }
-        if (await viewFileExists(target)) {
-            const replace = await vscode.window.showWarningMessage(
-                `${nameOf(target)} already exists. Replace it with the current diagram?`,
-                { modal: true }, 'Replace');
-            if (replace !== 'Replace') {
-                return;
-            }
         }
         try {
-            await store.copyTo(target);
+            // Said outright in the copy: a view read from a file that predates
+            // the field is a package or class diagram by its name, and the
+            // copy's name no longer says which.
+            await store.copyTo(target, { diagram: this.viewDiagram() });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             vscode.window.showErrorMessage(`Could not save the named view: ${message}`);
@@ -487,6 +520,62 @@ export class DiagramPanel {
             await this.show(document, target);
             vscode.window.showInformationMessage(`Saved ${nameOf(target)}.`);
         }
+    }
+
+    /** Which diagram the open view draws, for a view made from it to draw too. */
+    private viewDiagram(): ViewDiagram {
+        return this.ontologyName ? this.ontologyDiagram : 'classes';
+    }
+
+    /**
+     * Asks for a view's name and returns where it is written, or nothing when
+     * the modeller cancels or the name cannot be used.
+     */
+    private async askViewName(
+        document: vscode.TextDocument, store: ViewStore, title: string, placeHolder: string
+    ): Promise<vscode.Uri | undefined> {
+        // On a manifest the name `classes` already means its class diagram,
+        // which the Classes button opens; a view of another kind under it
+        // would be opened by that button too.
+        const reserved = this.ontologyName ? 'classes' : undefined;
+        const entered = await vscode.window.showInputBox({
+            title,
+            prompt: "The view is stored under the model's views folder and can be committed with it.",
+            placeHolder,
+            validateInput: value => {
+                const name = viewNameOf(value);
+                if (!name) {
+                    return 'Enter a name containing a letter or number.';
+                }
+                return name === reserved
+                    ? 'This ontology\'s class diagram is already called "classes"; choose another name.'
+                    : undefined;
+            }
+        });
+        const name = entered === undefined ? undefined : viewNameOf(entered);
+        if (!name || name === reserved) {
+            return undefined;
+        }
+        const target = viewUriFor(document.uri, name);
+        if (store.location.toString() === target.toString()) {
+            vscode.window.showInformationMessage(`This is already the ${labelOfView(name)} view.`);
+            return undefined;
+        }
+        const claimant = await modelClaimingView(document.uri, name);
+        if (claimant) {
+            vscode.window.showErrorMessage(
+                `${nameOf(target)} is where ${claimant} keeps its own diagram. Choose another name.`);
+            return undefined;
+        }
+        if (await viewFileExists(target)) {
+            const replace = await vscode.window.showWarningMessage(
+                `${nameOf(target)} already exists. Replace it?`,
+                { modal: true }, 'Replace');
+            if (replace !== 'Replace') {
+                return undefined;
+            }
+        }
+        return target;
     }
 
     /**
@@ -1043,6 +1132,7 @@ export class DiagramPanel {
             layout: store.state.layout,
             packages: this.workspaceFolders && this.workspaceDiagram === 'packages' ? [] : this.availablePackages,
             hasMultipleViews: !this.workspaceFolders && this.hasMultipleViews,
+            ...(this.workspaceFolders ? {} : { canCreateViews: true }),
             ...(this.ontologyName ? { ontologyName: this.ontologyName } : {}),
             ...(this.ontologyName ? { ontologyDiagram: this.ontologyDiagram } : {}),
             ...(this.workspaceFolders ? { workspaceDiagram: this.workspaceDiagram } : {}),

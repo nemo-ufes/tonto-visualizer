@@ -115,6 +115,14 @@ describe('view file options', () => {
         expect(readViewFile({ display: { routing: 'curved' } }).display.routing).toBe('curved');
     });
 
+    test('keeps which diagram a view draws, and says nothing when the file does not', () => {
+        expect(readViewFile({ diagram: 'classes' }).diagram).toBe('classes');
+        expect(readViewFile({ diagram: 'packages' }).diagram).toBe('packages');
+        // Absent or unknown, the view's name decides, as it did before.
+        expect(readViewFile({}).diagram).toBeUndefined();
+        expect(readViewFile({ diagram: 'sequence' }).diagram).toBeUndefined();
+    });
+
     test('bounds persisted association distance to the toolbar range', () => {
         expect(readViewFile({ layout: { associationDistance: 500 } }).layout.associationDistance).toBe(180);
         expect(readViewFile({ layout: { associationDistance: 20 } }).layout.associationDistance).toBe(60);

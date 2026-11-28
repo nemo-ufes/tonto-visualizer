@@ -72,6 +72,13 @@ export function activate(context: vscode.ExtensionContext): void {
             }
             await DiagramPanel.current.chooseView();
         }),
+        vscode.commands.registerCommand('tonto.viz.newView', async () => {
+            if (!DiagramPanel.current) {
+                vscode.window.showErrorMessage('Open a Tonto diagram before making a view.');
+                return;
+            }
+            await DiagramPanel.current.newView();
+        }),
         vscode.commands.registerCommand('tonto.viz.saveNamedView', async () => {
             if (!DiagramPanel.current) {
                 vscode.window.showErrorMessage('Open a Tonto diagram before saving a named view.');
