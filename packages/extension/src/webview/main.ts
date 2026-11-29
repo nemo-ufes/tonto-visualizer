@@ -1100,10 +1100,45 @@ window.addEventListener('keydown', event => {
         const redo = key === 'y' || (key === 'z' && event.shiftKey);
         if (key === 'z' || key === 'y') {
             event.preventDefault();
+            keyed.push({ redo, at: performance.now() });
             host.postMessage({ type: redo ? 'redo' : 'undo' });
         }
     }
 });
+
+/**
+ * Undo and redo keys taken above that VS Code may yet echo back.
+ *
+ * VS Code's Edit menu reaches a focused webview not as a key but as
+ * `document.execCommand('undo')`, which in a page with nothing editable does
+ * nothing -- so the menu's Undo took back no option, move or anything else.
+ * It is answered below. But a keystroke in the webview is also forwarded to
+ * VS Code, whose own Cmd+Z binding then sends that same command, and one
+ * keystroke must not take back two steps: a command that arrives shortly
+ * after a key that was already acted on is that key's echo. A host without
+ * the echo leaves the entries to expire.
+ */
+const keyed: Array<{ redo: boolean; at: number }> = [];
+const ECHO_WINDOW = 1000;
+
+const execCommand = document.execCommand?.bind(document);
+document.execCommand = (command: string, showUI?: boolean, value?: string): boolean => {
+    if (command !== 'undo' && command !== 'redo') {
+        return execCommand ? execCommand(command, showUI, value) : false;
+    }
+    const redo = command === 'redo';
+    const now = performance.now();
+    while (keyed.length > 0 && now - keyed[0]!.at > ECHO_WINDOW) {
+        keyed.shift();
+    }
+    const echo = keyed.findIndex(entry => entry.redo === redo);
+    if (echo >= 0) {
+        keyed.splice(echo, 1);
+    } else {
+        host.postMessage({ type: command });
+    }
+    return true;
+};
 
 function hideSelection(): void {
     const ids = hideableSelection();

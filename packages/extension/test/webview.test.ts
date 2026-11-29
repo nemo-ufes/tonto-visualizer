@@ -172,6 +172,34 @@ describe('the webview and its host protocol', () => {
         vi.restoreAllMocks();
     });
 
+    test('takes back an option from the Edit menu, which arrives as execCommand', () => {
+        sendModel();
+        openOptions();
+        checkbox('Attributes').click();
+        const undos = posted('undo').length;
+        const redos = posted('redo').length;
+
+        // What VS Code's Edit > Undo and Redo send to a focused webview.
+        document.execCommand('undo');
+        document.execCommand('redo');
+
+        expect(posted('undo')).toHaveLength(undos + 1);
+        expect(posted('redo')).toHaveLength(redos + 1);
+    });
+
+    test('takes back one step for Cmd+Z, not a second for VS Code echoing it', () => {
+        const undos = posted('undo').length;
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true }));
+        // VS Code forwards the key to its own Cmd+Z binding, which sends this.
+        document.execCommand('undo');
+
+        expect(posted('undo')).toHaveLength(undos + 1);
+        // The echo is spent: the menu's next Undo is a step of its own.
+        document.execCommand('undo');
+        expect(posted('undo')).toHaveLength(undos + 2);
+    });
+
     test('offers layout controls without a strategy choice', () => {
         sendModel();
         openOptions();
