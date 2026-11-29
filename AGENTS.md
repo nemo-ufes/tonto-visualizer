@@ -116,6 +116,9 @@ finds out what changed when its build breaks.
 - Keep the exported modules free of `vscode`. The language is reached only
   through `tonto-language/core`, whose few Node imports such a page stands in
   for.
+- `tonto-view --guide` is the contract a modelling repository's agents follow
+  when changing a diagram. Change that text when the edit contract changes.
+  `--help` stays the flag list and only points at it.
 
 ## House style
 

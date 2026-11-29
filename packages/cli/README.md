@@ -25,4 +25,6 @@ diagrams.
 
 Use `tonto-view --help` for package filters, display modes, routing options and
 saved `.tontoview` arrangements. Check the installed package version with
-`tonto-view --version`.
+`tonto-view --version`. Before changing a diagram, run `tonto-view --guide`
+and follow it: those rules move with this command, so copy the pointer rather
+than the text.

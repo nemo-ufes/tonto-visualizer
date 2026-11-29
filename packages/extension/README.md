@@ -87,3 +87,7 @@ licenses and notices are in `out/THIRD-PARTY-NOTICES.txt` inside the installed
 extension. Among them is the [Eclipse Layout Kernel](https://github.com/kieler/elkjs),
 used for automatic layout, which is distributed under the Eclipse Public
 License 2.0; that file also says where its source is available.
+
+Before changing a diagram, run `tonto-view --guide` and follow it. Those rules
+move with the CLI, so point a repository's AGENTS.md at the command rather
+than copying the text.

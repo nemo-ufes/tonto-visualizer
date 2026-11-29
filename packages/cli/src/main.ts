@@ -16,16 +16,19 @@ import {
 } from 'tonto-view';
 import { modelRoot, ViewSession } from 'tonto-view/session';
 import { autoLayout, darkTheme, placeNewNodes, render, sizeOf } from 'tonto-canvas';
+import { guide } from './guide.js';
 
 declare const __TONTOVIEW_VERSION__: string;
 
 const usage = `tonto-view <file-or-directory> [--package <name>]...
 tonto-view --version
+tonto-view --guide
 
 Prints the view model -- the nodes, edges, groups and generalization sets a
 diagram of the model would hold. An ontology manifest -- an "ontology"
 header with a "bundles" clause -- is drawn as a package diagram instead: its
 packages, the ontologies it imports, and the dependencies between them.
+Operating rules for changing a diagram: tonto-view --guide
 
   --svg              draw it, rather than describing it
   --view <file>      render saved positions, routes and options from a .tontoview file (with --svg)
@@ -42,6 +45,7 @@ packages, the ontologies it imports, and the dependencies between them.
   --no-datatypes     leave out datatypes and enumerations
   --derived-material <mode>  both (default), relators, or relations
   --version, -V      print the CLI version
+  --guide            operating rules for changing a saved diagram
 `;
 
 export async function run(argv: string[]): Promise<number> {
@@ -52,6 +56,13 @@ export async function run(argv: string[]): Promise<number> {
     if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
         process.stdout.write(usage);
         return argv.length === 0 ? 2 : 0;
+    }
+    // Before any model is read. The rules are what an agent needs when it
+    // does not yet know which file to pass, and a target beside --guide
+    // must not be drawn by accident.
+    if (argv.includes('--guide')) {
+        process.stdout.write(guide);
+        return 0;
     }
 
     const packages: string[] = [];
