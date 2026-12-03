@@ -177,20 +177,45 @@ function ontologyOf(one: Package): string | undefined {
  * arrangement already holds stays what it was. When a second `core` appears
  * later, the first one's declarations stay where they are written, which is
  * what `renames.ts` carries their positions by.
+ *
+ * A package of no ontology belongs, by the language's rule, to its document
+ * alone: it is checked with the other packages of that file and nothing else.
+ * Read by bare name, two such files declaring the same package -- a copy kept
+ * beside the original, a variant in a subfolder -- were one package: the
+ * classes folded into one box each, and every relation drawn once per copy.
+ * Where a bare name is shared by packages of no ontology in different files,
+ * each is named by its file too -- `draft::core` -- by as much of the path as
+ * tells them apart.
  */
 export class PackageNames {
     /** Every bare package name in the workspace and the ontologies that declare it. */
     private readonly owners = new Map<string, Set<string | undefined>>();
+    /** The documents declaring each bare package name with no ontology. */
+    private readonly unowned = new Map<string, Set<string>>();
+    /** What a package of no ontology is qualified by, keyed by name and document. */
+    private readonly fileLabels = new Map<string, Map<string, string>>();
 
     constructor(models: readonly Model[]) {
         for (const model of models) {
             for (const one of model.packages) {
                 const name = packageName(one);
                 if (name !== undefined) {
+                    const ontology = ontologyOf(one);
                     const owners = this.owners.get(name) ?? new Set();
-                    owners.add(ontologyOf(one));
+                    owners.add(ontology);
                     this.owners.set(name, owners);
+                    const document = documentOf(one);
+                    if (ontology === undefined && document !== undefined) {
+                        const documents = this.unowned.get(name) ?? new Set();
+                        documents.add(document);
+                        this.unowned.set(name, documents);
+                    }
                 }
+            }
+        }
+        for (const [name, documents] of this.unowned) {
+            if (documents.size > 1) {
+                this.fileLabels.set(name, distinctLabels([...documents]));
             }
         }
     }
@@ -199,7 +224,18 @@ export class PackageNames {
     of(one: Package): string | undefined {
         const name = packageName(one);
         // A monolithic ontology's package is named by the ontology already.
-        return name === undefined || isOntologyBody(one) ? name : this.inOntology(ontologyOf(one), name);
+        if (name === undefined || isOntologyBody(one)) {
+            return name;
+        }
+        const ontology = ontologyOf(one);
+        if (ontology === undefined) {
+            const document = documentOf(one);
+            const label = document !== undefined ? this.fileLabels.get(name)?.get(document) : undefined;
+            if (label !== undefined) {
+                return qualify(label, name);
+            }
+        }
+        return this.inOntology(ontology, name);
     }
 
     /**
@@ -212,6 +248,50 @@ export class PackageNames {
         const shared = owners !== undefined && (owners.size > 1 || !owners.has(ontology));
         return shared && ontology ? qualify(ontology, name) : name;
     }
+}
+
+/** The URI of the document a package is written in, when it has one. */
+function documentOf(one: Package): string | undefined {
+    return AstUtils.findRootNode(one).$document?.uri.toString();
+}
+
+/**
+ * The shortest trailing part of each document's path, without `.tonto`, that
+ * no other document in the list ends with: `Ownership` and `OwnershipCopy`,
+ * or `alpha/model` and `beta/model` for two files of the same name.
+ */
+function distinctLabels(uris: string[]): Map<string, string> {
+    const segments = new Map(uris.map(uri => {
+        const path = decodeURIComponent(uri.replace(/^[a-z]+:\/*/i, '')).replace(/\.tonto$/i, '');
+        return [uri, path.split('/').filter(part => part !== '')];
+    }));
+    const labels = new Map<string, string>();
+    const longest = Math.max(...[...segments.values()].map(parts => parts.length));
+    for (let take = 1; labels.size < uris.length && take <= longest; take++) {
+        const tails = new Map<string, string[]>();
+        for (const uri of uris) {
+            if (!labels.has(uri)) {
+                const tail = segments.get(uri)!.slice(-take).join('/');
+                tails.set(tail, [...tails.get(tail) ?? [], uri]);
+            }
+        }
+        // A path shorter than `take` gives its whole self again: never hand
+        // out a label twice.
+        const taken = new Set(labels.values());
+        for (const [tail, owners] of tails) {
+            const [only, ...others] = owners;
+            if (only !== undefined && others.length === 0 && !taken.has(tail)) {
+                labels.set(only, tail);
+            }
+        }
+    }
+    // Two URIs with the same path cannot both be drawn: name the rest whole.
+    for (const uri of uris) {
+        if (!labels.has(uri)) {
+            labels.set(uri, uri);
+        }
+    }
+    return labels;
 }
 
 class Derivation {

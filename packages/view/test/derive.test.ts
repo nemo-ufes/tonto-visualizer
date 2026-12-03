@@ -330,6 +330,45 @@ kind Animal {
     });
 
     /**
+     * A package of no ontology is its file's alone. A copy of a model kept
+     * beside it, both declaring `package Ownership`, was read as one package:
+     * one box per class, and each relation drawn once per copy.
+     */
+    test('keeps apart two files that declare a package of no ontology alike', async () => {
+        const text = `
+package Ownership
+kind House
+kind Property {
+  @constitution [0..1] -- constitutedBy -- [0..1] House
+}
+`;
+        const session = new ViewSession();
+        const original = pathToFileURL(resolve(parties, 'Ownership.tonto')).toString();
+        const copy = pathToFileURL(resolve(parties, 'drafts', 'Ownership.tonto')).toString();
+        await session.update(original, text);
+        await session.update(copy, text);
+        const models = await session.models();
+        const names = new PackageNames(models);
+        const file = (await session.modelsOf(original, models))
+            .flatMap(model => model.packages.map(one => names.of(one)!));
+        expect(file).toEqual(['parties/Ownership::Ownership']);
+
+        const view = derive({ models, options: { includedPackages: file } });
+        expect(view.nodes.map(one => one.name).sort()).toEqual(['House', 'Property']);
+        expect(view.edges.filter(edge => edge.kind === 'relation').map(edge => edge.id)).toEqual([
+            'rel:parties/Ownership::Ownership::Property->parties/Ownership::Ownership::House:constitution:constitutedBy'
+        ]);
+    });
+
+    test('leaves a package of no ontology that no other file declares as it was', async () => {
+        const view = await viewOfText(`
+package Sample
+kind Person
+`);
+        expect(view.groups.map(group => group.id)).toEqual(['pkg:Sample']);
+    });
+
+    /**
      * A generalization has no declaration of its own -- `phase Child
      * specializes Person` states the class and the specialization together --
      * so the line it is opened at is the parent's name inside the child.
