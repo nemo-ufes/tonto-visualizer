@@ -18,7 +18,11 @@ export const COLORS = {
     TEAL: '#67C3CB',
     LIGHT_TEAL: '#DDEDEE',
     WHITE: '#FFFFFF',
-    YELLOW: '#FCFCD4',
+    // The full tone at the saturation and lightness pink's has. Events and
+    // processes once wore the pale one in both tones, so an event could not
+    // be told from a subkind of it the way a kind is told from its roles.
+    YELLOW: '#FFFF99',
+    LIGHT_YELLOW: '#FCFCD4',
     ORANGE: '#FCE0C0',
     PURPLE: '#D3D3FC',
     GREY: '#E0E0E0'
@@ -51,8 +55,8 @@ export const lightTone: Record<string, string> = {
     qualities: COLORS.LIGHT_BLUE,
     'intrinsic-modes': COLORS.LIGHT_BLUE,
     'extrinsic-modes': COLORS.LIGHT_BLUE,
-    events: COLORS.YELLOW,
-    processes: COLORS.YELLOW,
+    events: COLORS.LIGHT_YELLOW,
+    processes: COLORS.LIGHT_YELLOW,
     situations: COLORS.ORANGE,
     types: COLORS.PURPLE,
     'abstract-individuals': COLORS.WHITE

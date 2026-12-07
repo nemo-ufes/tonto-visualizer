@@ -58,6 +58,27 @@ kind Tree
         expect(node(view, 'Sample::Tree').color).toEqual(forest.color !== '#E0E0E0' ? node(view, 'Sample::Tree').color : '#E0E0E0');
     });
 
+    test('gives an event and a process the full tone their subkinds do not wear', async () => {
+        const view = await viewOfText(`
+package Sample
+category Occurrence
+event Birth specializes Occurrence
+process Growth specializes Occurrence
+subkind Stillbirth specializes Birth
+`);
+        expect(node(view, 'Sample::Birth').color).toBe('#FFFF99');
+        expect(node(view, 'Sample::Growth').color).toBe('#FFFF99');
+        expect(node(view, 'Sample::Stillbirth').color).toBe('#FCFCD4');
+        // An event and a process are ultimate sortals as much as a kind is,
+        // so the two under one category are drawn as a disjoint set too.
+        expect(view.gensets).toMatchObject([{
+            id: 'set:~Sample::Occurrence',
+            disjoint: true,
+            specifics: ['Sample::Birth', 'Sample::Growth'],
+            implied: true
+        }]);
+    });
+
     test('marks the generalizations a generalization set groups', async () => {
         const view = await viewOfFixture();
         const set = view.gensets.find(genset => genset.name === 'PersonAgePhases');
