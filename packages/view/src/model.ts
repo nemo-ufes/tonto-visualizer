@@ -184,6 +184,14 @@ export interface ViewGenset {
     general?: string;
     specifics: string[];
     categorizers: string[];
+    /**
+     * Set when no `genset` declares it: two or more ultimate sortals (kinds,
+     * collectives, relators, ...) specializing one class, which the language
+     * already holds disjoint, since each individual has exactly one. Drawn
+     * as the disjoint set the model could have written, with no name and no
+     * declaration to open.
+     */
+    implied?: true;
     source?: SourceLocation;
 }
 

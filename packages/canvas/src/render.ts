@@ -2395,6 +2395,14 @@ function drawTree(
             // not hold. A label is read against whatever line is nearest it, so the
             // bar is registered as a line and the label pays for leaving it.
             placer.carry(plan.marker ?? plan.general, [axis.point(bus, left), axis.point(bus, right)]);
+            // The stem and the legs are carried under ids of their own, so they
+            // are not the label's own line: a set with a subtype straight under
+            // its general put `{disjoint}` across the stem when written above
+            // the bar, and across that subtype's leg when written below it.
+            placer.carry(`${set}\u0000stem`, [apex, axis.point(bus, crossAt)]);
+            for (const [edge, points] of Object.entries(legs)) {
+                placer.carry(edge, points);
+            }
             const middle = (left + right) / 2;
             // Clear of the bar either way: six one way puts the text wholly on the
             // near side of it, sixteen the other puts it wholly on the far one.
@@ -2461,7 +2469,9 @@ function planTrees(view: ViewModel, positions: Positions): { plans: TreePlan[]; 
             children: genset.specifics,
             edges: specializations.map(edge => edge.id),
             edgeOf: Object.fromEntries(specializations.map(edge => [edge.source, edge.id])),
-            label: constraints.length > 0 ? `${genset.name} {${constraints.join(', ')}}` : genset.name,
+            // An implied set has no name, so its constraint is the whole label.
+            label: [genset.name, constraints.length > 0 ? `{${constraints.join(', ')}}` : '']
+                .filter(Boolean).join(' '),
             marker: genset.id,
             lane: { index: 0, count: 1 }
         });

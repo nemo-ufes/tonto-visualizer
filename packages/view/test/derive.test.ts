@@ -94,6 +94,59 @@ disjoint complete genset Species where Cat, Dog specializes Animal
         ]));
     });
 
+    test('draws the kinds under one class as a disjoint set nobody declared', async () => {
+        const view = await viewOfText(`
+package Sample
+category PhysicalObject
+kind Car specializes PhysicalObject
+kind Building specializes PhysicalObject
+collective Fleet specializes PhysicalObject
+subkind Sedan specializes Car
+`);
+        // An individual has one principle of identity, so the three cannot
+        // share an instance whether or not a genset says so. The subkind is a
+        // lone specialization of Car, and stays a plain arrow.
+        expect(view.gensets).toEqual([{
+            id: 'set:~Sample::PhysicalObject',
+            name: '',
+            disjoint: true,
+            complete: false,
+            general: 'Sample::PhysicalObject',
+            specifics: ['Sample::Car', 'Sample::Building', 'Sample::Fleet'],
+            categorizers: [],
+            implied: true
+        }]);
+        const grouped = view.edges.filter(edge => edge.kind === 'generalization'
+            && edge.genset === 'set:~Sample::PhysicalObject');
+        expect(grouped.map(edge => edge.source)).toEqual(['Sample::Car', 'Sample::Building', 'Sample::Fleet']);
+        expect(view.edges.find(edge => edge.source === 'Sample::Sedan')).not.toHaveProperty('genset');
+    });
+
+    test('leaves a kind a declared set holds in that set', async () => {
+        const view = await viewOfText(`
+package Sample
+category Agent
+kind Person
+kind Organization
+kind Robot specializes Agent
+disjoint genset AgentKinds where Person, Organization specializes Agent
+`);
+        // Robot is the only kind no set holds, and one kind is not a set.
+        expect(view.gensets.map(genset => genset.id)).toEqual(['set:Sample::AgentKinds']);
+        expect(view.edges.find(edge => edge.source === 'Sample::Robot')).not.toHaveProperty('genset');
+    });
+
+    test('implies no set when generalization sets are not drawn', async () => {
+        const view = await viewOfText(`
+package Sample
+category PhysicalObject
+kind Car specializes PhysicalObject
+kind Building specializes PhysicalObject
+`, { showGensets: false });
+        expect(view.gensets).toEqual([]);
+        expect(view.edges.every(edge => !('genset' in edge))).toBe(true);
+    });
+
     test('puts the diamond on the end that holds the whole', async () => {
         const view = await viewOfFixture();
         const parthood = relation(view, 'has');

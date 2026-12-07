@@ -33,11 +33,12 @@ import {
     isOntologyBody,
     inverseEndsAgree,
     isParthood,
+    isUltimateSortal,
     wholeEndOf
 } from './language.js';
 import { colorOf } from './natures.js';
 import { DATATYPE_COLOR, UNRESOLVED_COLOR } from './palette.js';
-import { generalizationId, gensetId, instantiationId, qualify, RelationIds } from './ids.js';
+import { generalizationId, gensetId, impliedGensetId, instantiationId, qualify, RelationIds } from './ids.js';
 import type { ContentOptions } from './options.js';
 import { defaultContentOptions } from './options.js';
 import type {
@@ -264,6 +265,9 @@ class Derivation {
         const edges = this.edges.filter(edge => this.nodes.has(edge.source) && this.nodes.has(edge.target));
         this.linkInverses(edges);
         this.linkDerivations(edges);
+        if (this.options.showGensets) {
+            this.implyGensets(edges);
+        }
 
         return {
             ...(this.input.focus ? { focus: this.input.focus } : {}),
@@ -567,6 +571,54 @@ class Derivation {
                     });
                 }
             }
+        }
+    }
+
+    /**
+     * A disjoint set for the ultimate sortals under each class, where no
+     * `genset` already holds them.
+     *
+     * Two kinds that specialize one category cannot share an instance: an
+     * individual has one principle of identity, so one ultimate sortal. The
+     * language holds them disjoint whether or not the model says so, and a
+     * picture showing two loose arrows reads as if it were left open. So they
+     * are drawn as the set that says it. A specialization a declared set
+     * already holds is left in that set: what the model wrote is drawn as
+     * written. Read off the edges that survived, so a kind whose card is not
+     * in the view is not counted towards the two.
+     */
+    private implyGensets(edges: ViewEdge[]): void {
+        const byGeneral = new Map<string, ViewEdge[]>();
+        for (const edge of edges) {
+            if (edge.kind !== 'generalization' || edge.genset !== undefined) {
+                continue;
+            }
+            const specific = this.nodes.get(edge.source);
+            if (specific?.kind !== 'class' || !specific.stereotype || !isUltimateSortal(specific.stereotype)) {
+                continue;
+            }
+            byGeneral.set(edge.target, [...(byGeneral.get(edge.target) ?? []), edge]);
+        }
+        for (const [general, family] of byGeneral) {
+            if (family.length < 2) {
+                continue;
+            }
+            const id = impliedGensetId(general);
+            for (const edge of family) {
+                if (edge.kind === 'generalization') {
+                    edge.genset = id;
+                }
+            }
+            this.gensets.push({
+                id,
+                name: '',
+                disjoint: true,
+                complete: false,
+                general,
+                specifics: family.map(edge => edge.source),
+                categorizers: [],
+                implied: true
+            });
         }
     }
 

@@ -41,6 +41,15 @@ export function gensetId(packageName: string | undefined, name: string): string 
 }
 
 /**
+ * The set of ultimate sortals under `general` that no `genset` declares. Named
+ * by the general alone, so a kind added under it joins the same set rather
+ * than making a new one; the `~` keeps it apart from any declared set's name.
+ */
+export function impliedGensetId(general: string): string {
+    return `set:~${general}`;
+}
+
+/**
  * Hands out relation ids, keeping a count per shape so that two relations that
  * say the same thing between the same pair still get different ids -- in the
  * order they are declared, which is the only thing that tells them apart.
