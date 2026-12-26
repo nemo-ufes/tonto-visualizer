@@ -33,6 +33,15 @@ describe('the package diagram of an ontology manifest', () => {
             .toMatchFileSnapshot('goldens/library.json');
     });
 
+    test('reads the packages of a manifest that also lists its axioms', async () => {
+        const outline = await outlineOfText([
+            'ontology hr bundles',
+            '    parties from <parties.tonto>',
+            'axioms employment'
+        ].join('\n'));
+        expect(outline?.packages.map(one => one.name)).toEqual(['parties']);
+    });
+
     test('frames the member packages and leaves the imported ontologies outside', async () => {
         const view = (await packagesOf(library, 'library.tonto'))!;
         expect(view.kind).toBe('packages');

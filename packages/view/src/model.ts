@@ -39,6 +39,13 @@ export interface ViewAttribute {
     isOrdered: boolean;
     isConst: boolean;
     isAddOnly: boolean;
+    /**
+     * `unique`: no two instances share a value. An association says this with
+     * a maximum of one at the opposite end, which an attribute does not have.
+     * Present only when stated, so a host that builds a view of its own is
+     * not broken by a flag newer than it is.
+     */
+    isUnique?: true;
     isDerived: boolean;
 }
 

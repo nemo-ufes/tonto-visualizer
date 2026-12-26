@@ -7,7 +7,7 @@ import { handlesFor } from '../src/handles.js';
 import { derivationLine, drawTrees, labelWidth, render } from '../src/render.js';
 import { curvedRoute, pathData, roundedRoute, routeEdge } from '../src/route.js';
 import { darkTheme, lightTheme } from '../src/theme.js';
-import { FONT, multiplicityLabel, sizeOf, textWidth, wrappedAttributeLines } from '../src/measure.js';
+import { attributeLines, FONT, multiplicityLabel, sizeOf, textWidth, wrappedAttributeLines } from '../src/measure.js';
 
 const display = { ...defaultDisplayOptions };
 
@@ -498,6 +498,17 @@ describe('drawing', () => {
         expect(rows).toEqual(['@begin birthDate: const', 'date [0..1]']);
         expect(size.width).toBeLessThan(170);
         expect(size.height).toBe(84);
+    });
+
+    test('writes the flags of an attribute in the order Tonto does', () => {
+        const person = {
+            ...model().nodes[0]!,
+            attributes: [{
+                name: 'cpf', type: 'string', stereotypes: [],
+                isOrdered: false, isConst: true, isAddOnly: false, isUnique: true as const, isDerived: true
+            }]
+        };
+        expect(attributeLines(person, display)).toEqual(['cpf: const unique derived string']);
     });
 
     test('leaves placed elements where they are and finds room for the rest', () => {

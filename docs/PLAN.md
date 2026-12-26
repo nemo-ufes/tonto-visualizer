@@ -58,7 +58,7 @@ moved or split:
 | `DataType.isEnum` + `elements` | `Datatype` and `Enumeration.literals`, separate types |
 | `ontologicalNatures.natures` | `natures: string[]`, plus `getEffectiveNatures()`, which resolves declared / inherited / implied |
 | generalization sets: parsed, never drawn | `GeneralizationSet { general, categorizers, specifics, disjoint, complete }` |
-| — | `isPowerType`, `instanceOf`, relation `stereotype` / `specializes` / `inverseOf`, end `(const … subsets X.y)`, attribute `@begin` / `@end` and `ordered` / `const` / `addOnly` / `derived`, `///` documentation |
+| — | `isPowerType`, `instanceOf`, relation `stereotype` / `specializes` / `inverseOf`, end `(const … subsets X.y)`, attribute `@begin` / `@end` and `ordered` / `const` / `addOnly` / `unique` / `derived`, `///` documentation |
 
 So the walk is written fresh. What the old generator knows that is still worth
 having is mostly bookkeeping — how to keep a name stable when it is qualified,
@@ -284,7 +284,7 @@ association — `.tonto` belongs to the redesign extension — and activates on
 Parity *and* the notation the redesign can express, in the first release:
 
 - classes with `«stereotype»`, nature fill, attribute compartment (with
-  `@begin` / `@end`, `ordered`, `const`, `addOnly`, `derived`, cardinalities);
+  `@begin` / `@end`, `ordered`, `const`, `addOnly`, `unique`, `derived`, cardinalities);
 - datatypes and enumerations, with literals;
 - generalizations, and **generalization sets** as one shared triangle labelled
   `{disjoint, complete}` with the set's name, `categorizer` drawn as the

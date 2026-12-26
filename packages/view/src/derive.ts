@@ -724,6 +724,7 @@ class Derivation {
                 isOrdered: attribute.isOrdered,
                 isConst: attribute.isConst,
                 isAddOnly: attribute.isAddOnly,
+                ...(attribute.isUnique ? { isUnique: true as const } : {}),
                 isDerived: attribute.isDerived
             }));
     }

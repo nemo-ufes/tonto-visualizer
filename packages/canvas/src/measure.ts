@@ -194,6 +194,7 @@ export function attributeLines(node: ViewNode, options: DisplayOptions): string[
             attribute.isOrdered ? 'ordered' : undefined,
             attribute.isConst ? 'const' : undefined,
             attribute.isAddOnly ? 'addOnly' : undefined,
+            attribute.isUnique ? 'unique' : undefined,
             attribute.isDerived ? 'derived' : undefined
         ].filter(Boolean).join(' ');
         const stereotypes = attribute.stereotypes.map(one => `@${one}`).join(' ');

@@ -40,6 +40,39 @@ describe('the view of a model', () => {
             .toMatchFileSnapshot('goldens/parties.json');
     });
 
+    test('reads the flags of an attribute, and a redeclared one where it is written', async () => {
+        const view = await viewOfText(`
+package Sample
+kind Person {
+    name: string [0..1]
+    cpf: const unique string
+}
+role Citizen specializes Person {
+    name: string
+}
+`);
+        const [name, cpf] = node(view, 'Sample::Person').attributes;
+        expect(cpf).toMatchObject({ name: 'cpf', isConst: true, isUnique: true });
+        expect(name).not.toHaveProperty('isUnique');
+        // Declared again it is the inherited attribute, narrowed. The narrower
+        // multiplicity is what the subclass has to say, so its card says it.
+        expect(node(view, 'Sample::Citizen').attributes).toEqual([
+            expect.objectContaining({ name: 'name', type: 'string' })
+        ]);
+    });
+
+    test('draws an ontology that lists its axioms, with a type written after a colon', async () => {
+        const view = await viewOfText(`
+ontology zoo axioms diets, enclosures
+type Species
+kind Lion (: Species)
+`);
+        expect(view.nodes.map(one => one.id)).toEqual(['zoo::Species', 'zoo::Lion']);
+        expect(view.edges).toEqual([expect.objectContaining({
+            kind: 'instantiation', source: 'zoo::Lion', target: 'zoo::Species'
+        })]);
+    });
+
     test('colours a class by the natures it actually classifies', async () => {
         const view = await viewOfText(`
 package Sample
