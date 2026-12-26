@@ -34,8 +34,8 @@ Working end to end.
 The notation includes stereotypes, attributes, datatypes, enumerations,
 generalizations and generalization sets, relations, cardinalities, role names,
 whole-part diamonds, `instanceOf` and `derivedFrom`. A `/` before a name says
-that an axiom of the ontology defines it, and a class's invariants can be listed
-in a compartment of their own (off by default). A multiplicity of `1` is
+that an axiom of the ontology defines it, and pointing at a class shows its
+invariants. A multiplicity of `1` is
 omitted; other relation-end multiplicities omit brackets, while attribute
 multiplicities keep them.
 

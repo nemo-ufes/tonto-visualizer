@@ -1263,7 +1263,6 @@ function fillOptions(): void {
         ['taxonomyOnly', 'Taxonomy only'],
         ['partonomyOnly', 'Partonomy only'],
         ['showAttributes', 'Attributes'],
-        ['showInvariants', 'Invariants'],
         ['showCardinalities', 'Cardinalities'],
         ['showExactlyOne', 'Exactly-one cardinalities'],
         ['showRelationNames', 'Relation names'],

@@ -34,6 +34,10 @@ import { bundleTargets, publicationWorkspace } from '../../../vendor/tonto/packa
 import { declarationOf, key, readingOf } from '../../../vendor/tonto/packages/language/out/lsp/standalone-names.js';
 // eslint-disable-next-line no-restricted-imports
 import { statementOf } from '../../../vendor/tonto/packages/language/out/lsp/stated-axioms.js';
+// eslint-disable-next-line no-restricted-imports
+import { tokenize } from '../../../vendor/tonto/packages/language/out/state/parse.js';
+// eslint-disable-next-line no-restricted-imports
+import { statements } from '../../../vendor/tonto/packages/language/out/state/recovery.js';
 
 /**
  * Where the model a file belongs to starts, by the language's own rule: the
@@ -361,20 +365,56 @@ export class ViewSession {
             }
             const own = new Set([unit.root, ...unit.packages.map(one => AstUtils.getDocument(one))]
                 .map(document => document.uri.toString()));
-            for (const axiom of reading?.insight?.stated ?? []) {
-                if (axiom.role !== 'defined' && axiom.role !== 'invariant') {
-                    continue;
-                }
-                const document = reading!.axioms.find(one => one.source === axiom.source);
-                const invariant = axiom.role === 'invariant' && document
-                    ? invariantAt(statementOf(document, axiom)) : undefined;
-                for (const target of axiom.targets.filter(one => own.has(one.source))) {
-                    const known = stated.get(key(target)) ?? { isDefined: false, invariants: [] };
-                    known.isDefined ||= axiom.role === 'defined';
+            if (!reading?.insight) {
+                continue;
+            }
+            const about = (target: Parameters<typeof key>[0]): StatedAxioms => {
+                const known = stated.get(key(target)) ?? { isDefined: false, invariants: [] };
+                stated.set(key(target), known);
+                return known;
+            };
+            /** The class whose context each invariant is in, by the invariant's first token. */
+            const contexts = new Map<string, { name: string; places: Set<string> }>();
+            for (const axiom of reading.insight.stated) {
+                const targets = axiom.targets.filter(one => own.has(one.source));
+                if (axiom.role === 'defined') {
+                    targets.forEach(target => { about(target).isDefined = true; });
+                } else if (axiom.role === 'invariant') {
+                    const document = reading.axioms.find(one => one.source === axiom.source);
+                    const found = document && statementOf(document, axiom);
+                    const invariant = found && invariantAt(tokensOf(found));
                     if (invariant) {
-                        known.invariants.push(invariant);
+                        contexts.set(key(found.tokens[found.statement.from]!), {
+                            // The internal name of a class can begin with its package.
+                            name: (axiom.owner ?? '').replace(/^.*::/, ''),
+                            places: new Set(axiom.targets.map(key))
+                        });
+                        targets.forEach(target => about(target).invariants.push(invariant));
                     }
-                    stated.set(key(target), known);
+                }
+            }
+            // An invariant outside a context has no owner, so the language
+            // lists it under no class. What it is about is what it ranges over.
+            const names = new Map(reading.names.map(one => [key(one), one.targets]));
+            for (const document of reading.axioms) {
+                const tokens = tokenize(document.source, document.text).slice(0, -1);
+                for (const statement of statements('axioms', tokens).found) {
+                    if (tokens[statement.from]?.text !== 'invariant') {
+                        continue;
+                    }
+                    const written = tokensOf({ tokens, statement });
+                    const invariant = invariantAt(written);
+                    if (!invariant) {
+                        continue;
+                    }
+                    const context = contexts.get(key(written[0]!));
+                    const ranged = new Map(quantifiedOver(written)
+                        .flatMap(name => names.get(key(name)) ?? [])
+                        .filter(target => own.has(target.source) && !context?.places.has(key(target)))
+                        .map(target => [key(target), target]));
+                    for (const target of ranged.values()) {
+                        about(target).invariants.push({ ...invariant, ...(context ? { context: context.name } : {}) });
+                    }
                 }
             }
         }
@@ -394,15 +434,62 @@ export function isAxiomDocument(uri: string): boolean {
     return uri.endsWith('.axioms');
 }
 
+type FoundStatement = NonNullable<ReturnType<typeof statementOf>>;
+type AxiomToken = FoundStatement['tokens'][number];
+
+/** The tokens of a statement, without the brace that closes the block it is last in. */
+function tokensOf({ tokens, statement }: FoundStatement): AxiomToken[] {
+    return tokens.slice(statement.from, statement.end).filter(token => token.text);
+}
+
+/**
+ * The names a formula ranges over with `all` or `no`: `Person` and `Book` in
+ * `all p: Person, b: Book | ...`. Those two say something of every instance;
+ * `some` and `one` ask for a witness. A path such as `b: person.books` ranges
+ * over some books only, and its last name is an end and no class. A qualified name is found by its last
+ * part, where the language records what it refers to.
+ */
+function quantifiedOver(tokens: AxiomToken[]): AxiomToken[] {
+    const found: AxiomToken[] = [];
+    tokens.forEach((token, start) => {
+        if (token.text !== 'all' && token.text !== 'no') {
+            return;
+        }
+        let depth = 0;
+        let sign = -1;
+        const domains: AxiomToken[] = [];
+        for (let i = start + 1; i < tokens.length && depth >= 0; i++) {
+            const text = tokens[i]!.text;
+            if ('([{'.includes(text)) {
+                depth++;
+            } else if (')]}'.includes(text)) {
+                depth--;
+            } else if (depth === 0 && (text === ':' || text === 'in')) {
+                sign = i;
+            } else if (depth === 0 && (text === ',' || text === '|')) {
+                const values = sign < 0 ? [] : tokens.slice(sign + 1, i);
+                // Names and dots by turns, and nothing else.
+                if (tokens[sign]?.text === ':' && values.length % 2 === 1
+                    && values.every((one, at) => (one.text === '.') === (at % 2 === 1))) {
+                    domains.push(values[values.length - 1]!);
+                }
+                sign = -1;
+                if (text === '|') {
+                    // Without the bar, `no x` is a test of a set and ranges over nothing.
+                    found.push(...domains);
+                    return;
+                }
+            }
+        }
+    });
+    return found;
+}
+
 /**
  * `invariant name: formula` on one line. Put together from the tokens, which
  * leaves the comments out; a space stands wherever the author left one.
  */
-function invariantAt(found: ReturnType<typeof statementOf>): ViewInvariant | undefined {
-    if (!found) {
-        return undefined;
-    }
-    const tokens = found.tokens.slice(found.statement.from, found.statement.to).filter(token => token.text);
+function invariantAt(tokens: AxiomToken[]): ViewInvariant | undefined {
     const colon = tokens.findIndex(token => token.text === ':');
     if (colon < 1 || colon > 2 || colon === tokens.length - 1) {
         return undefined;

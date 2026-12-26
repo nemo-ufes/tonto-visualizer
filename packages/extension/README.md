@@ -56,7 +56,7 @@ Each class is coloured by the nature its instances have, as the language works i
 
 The notation covers stereotypes and attributes, datatypes and enumerations, generalizations and generalization sets (one shared triangle with `{disjoint, complete}`), relation stereotypes and reading direction, whole-part diamonds, `instanceOf`, and `derivedFrom`.
 
-When the ontology lists axioms (`ontology library axioms lending`), a `/` before the name of a class, attribute, relation or role says that a definition in the `.axioms` file determines it. **Invariants**, under the gear, lists each class's own invariants in a compartment below its attributes. It is off by default. An invariant written outside a `context` is not on any card.
+When the ontology lists axioms (`ontology library axioms lending`), a `/` before the name of a class, attribute, relation or role says that a definition in the `.axioms` file determines it. Point at a class to read its documentation and its invariants: those in its `context`, and those that quantify over all its instances, such as `invariant: all b: Book | …`, wherever they are written.
 
 ## Arrange it by hand
 

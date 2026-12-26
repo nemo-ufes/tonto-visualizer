@@ -38,7 +38,6 @@ Operating rules for changing a diagram: tonto-view --guide
   --taxonomy-only    draw names and inheritance, without attributes or associations
   --partonomy-only   draw names, whole-part relations and constitution, ranked whole
                      above part, with the specializations parts inherit them through
-  --invariants       list each class's invariants, from the axioms its ontology lists
   --loose            lay the model out as one graph, ignoring its packages
   --package <name>   restrict the view to this package; repeatable. A name two
                      ontologies share is written with its ontology: alpha::core
@@ -74,7 +73,6 @@ export async function run(argv: string[]): Promise<number> {
     let dark = false;
     let taxonomyOnly = false;
     let partonomyOnly = false;
-    let showInvariants = false;
     let routing: DisplayOptions['routing'] = defaultDisplayOptions.routing;
     let direction: LayoutOptions['direction'] = defaultLayoutOptions.direction;
     let groupByPackage = defaultLayoutOptions.groupByPackage;
@@ -124,8 +122,6 @@ export async function run(argv: string[]): Promise<number> {
             taxonomyOnly = true;
         } else if (argument === '--partonomy-only') {
             partonomyOnly = true;
-        } else if (argument === '--invariants') {
-            showInvariants = true;
         } else if (argument === '--routing') {
             routing = argv[++index] as DisplayOptions['routing'];
             routingSpecified = true;
@@ -217,7 +213,6 @@ export async function run(argv: string[]): Promise<number> {
         ...defaultDisplayOptions,
         ...(saved ? saved.display : {}),
         ...(routingSpecified || !saved ? { routing } : {}),
-        ...(showInvariants ? { showInvariants } : {}),
         ...(taxonomyOnly || !saved ? { taxonomyOnly } : {}),
         ...(partonomyOnly || !saved ? { partonomyOnly } : {})
     };

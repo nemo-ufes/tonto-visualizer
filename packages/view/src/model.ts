@@ -51,10 +51,15 @@ export interface ViewAttribute {
     isDefined?: true;
 }
 
-/** An invariant the axioms state of a class. */
+/** An invariant about the instances of a class. */
 export interface ViewInvariant {
     /** Absent for one written without a name. */
     name?: string;
+    /**
+     * The class whose `context` it is written in, when that is another one:
+     * its bare names are members of that class, not of the one quantified over.
+     */
+    context?: string;
     /** As its author wrote it, on one line and without comments. */
     formula: string;
 }
@@ -78,7 +83,11 @@ export interface ViewNode {
     attributes: ViewAttribute[];
     /** An axiom defines it, so its name is drawn as UML's derived elements are: `/name`. */
     isDefined?: true;
-    /** The invariants of the class itself; those it inherits are on the cards above it. */
+    /**
+     * The invariants in the class's own `context`, then those that quantify
+     * over its instances (`all p: Person | ...`) wherever they are written.
+     * Those it inherits are on the cards above it.
+     */
     invariants?: ViewInvariant[];
     /** Enumeration literals, in declaration order. */
     literals?: string[];

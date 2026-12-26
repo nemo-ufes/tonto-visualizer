@@ -18,7 +18,7 @@ import {
 } from './geometry.js';
 import {
     definedName, fontMetrics, multiplicityLabel, NODE, nodeLabel, PACKAGE_TAB, packageLocationLine, packageTabWidth,
-    stereotypeLabel, taggedValueLabel, textWidth, wrappedAttributeLines, wrappedInvariantLines
+    stereotypeLabel, taggedValueLabel, textWidth, wrappedAttributeLines
 } from './measure.js';
 import type { FontMetrics } from './measure.js';
 import type { Positions } from './place.js';
@@ -924,7 +924,7 @@ export function drawNode(
         return drawPackage(node, rect, display, theme, isSelected);
     }
     const inside = rect.width - font.cardPadding * 2;
-    const compartments = [wrappedAttributeLines(node, display, inside), wrappedInvariantLines(node, display, inside)];
+    const lines = wrappedAttributeLines(node, display, inside);
     const fill = display.showColors && node.kind !== 'unresolved' ? node.color : theme.surface;
     const classes = ['tv-node',
         node.kind === 'unresolved' ? 'tv-unresolved' : '',
@@ -951,23 +951,38 @@ export function drawNode(
     }
 
     let compartment = '';
-    for (const lines of compartments.filter(one => one.length > 0)) {
-        compartment += `<line x1="${rect.x}" y1="${y}" x2="${rect.x + rect.width}" y2="${y}" stroke="${theme.line}" stroke-width="1"/>`;
+    if (lines.length > 0) {
+        compartment = `<line x1="${rect.x}" y1="${y}" x2="${rect.x + rect.width}" y2="${y}" stroke="${theme.line}" stroke-width="1"/>`;
         let lineY = y + NODE.headerGap;
         for (const line of lines) {
             lineY += font.attribute;
             compartment += `<text class="tv-attribute" x="${rect.x + font.cardPadding}" y="${lineY}">${escape(line)}</text>`;
             lineY += NODE.lineHeight * font.scale - font.attribute;
         }
-        y += lines.length * NODE.lineHeight * font.scale + NODE.headerGap * 2;
     }
 
-    const title = node.documentation
-        ? `<title>${escape(node.documentation)}</title>`
-        : '';
+    const hover = hoverText(node);
+    const title = hover ? `<title>${escape(hover)}</title>` : '';
     return `<g class="${classes}" data-node="${escape(node.id)}">`
         + title + `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="3" fill="${fill}"/>`
         + text + compartment + '</g>';
+}
+
+/**
+ * What a class says when pointed at: its documentation, then its invariants.
+ *
+ * Invariants are here and not on the card because a formula is several times
+ * as long as an attribute, and is read one class at a time.
+ */
+export function hoverText(node: ViewNode): string {
+    const invariants = (node.invariants ?? []).map(({ context, name, formula }) => {
+        const label = [context ? `in ${context}` : '', name ?? ''].filter(Boolean).join(', ');
+        return `• ${label ? `${label}: ` : ''}${formula}`;
+    });
+    return [
+        node.documentation ?? '',
+        invariants.length > 0 ? ['Invariants', ...invariants].join('\n') : ''
+    ].filter(Boolean).join('\n\n');
 }
 
 /**

@@ -80,6 +80,29 @@ context Loan {
         expect(node(view, 'library::Borrower')).not.toHaveProperty('invariants');
     });
 
+    test('lists on a class the invariants that quantify over its instances, wherever they are written', async () => {
+        const view = await viewWith(`${lending}
+invariant oneAtATime: all b: Book | #b.loan <= 1
+invariant: no p: Person, b: Book | mayRead(p, b) and no b.loan
+invariant: some b: Book | some b.loan
+invariant: all b: Borrower, l: b.loans | l.borrower = b
+conjecture: all p: Person | some b: Book | mayRead(p, b)
+context Loan {
+    invariant others: all b: Book | b = book or b.acquiredOn < lentOn
+    invariant own: all l: Loan | l = self or l.book != book
+}
+`);
+        expect(node(view, 'library::Book').invariants).toEqual([
+            { name: 'oneAtATime', formula: 'all b: Book | #b.loan <= 1' },
+            { formula: 'no p: Person, b: Book | mayRead(p, b) and no b.loan' },
+            { name: 'others', context: 'Loan', formula: 'all b: Book | b = book or b.acquiredOn < lentOn' }
+        ]);
+        expect(node(view, 'library::Person').invariants).toHaveLength(1);
+        expect(node(view, 'library::Borrower').invariants).toHaveLength(1);
+        expect(node(view, 'library::Loan').invariants?.map(one => one.name))
+            .toEqual(['alreadyHeld', undefined, 'others', 'own']);
+    });
+
     test('keeps what can be read while an axiom is being typed', async () => {
         const view = await viewWith(`${lending}\ncontext Book { invariant recent: acquiredOn > `);
         expect(node(view, 'library::Borrower').isDefined).toBe(true);
