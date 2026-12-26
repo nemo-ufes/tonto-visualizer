@@ -17,8 +17,9 @@ import { AstUtils, DocumentState, URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
 import type { Import, Package } from 'tonto-language';
 import { createTontoServices, isClassDeclaration, isModel, isOntologyBody } from 'tonto-language';
+import type { StatedAxioms } from './derive.js';
 import type { Model } from './language.js';
-import type { SourceLocation } from './model.js';
+import type { SourceLocation, ViewInvariant } from './model.js';
 import type { OntologyOutline, OutlineImport, OutlinePackage, WorkspaceOntology } from './outline.js';
 
 // Ownership is the language's: which package a bundle entry selected, and
@@ -27,6 +28,12 @@ import type { OntologyOutline, OutlineImport, OutlinePackage, WorkspaceOntology 
 // borrowed here and not in `language.ts` (see the note there).
 // eslint-disable-next-line no-restricted-imports
 import { bundleTargets, publicationWorkspace } from '../../../vendor/tonto/packages/language/out/publication/workspace.js';
+// So is which declaration an axiom is about: names in an axiom resolve through
+// its context, its imports and the ends of relations.
+// eslint-disable-next-line no-restricted-imports
+import { declarationOf, key, readingOf } from '../../../vendor/tonto/packages/language/out/lsp/standalone-names.js';
+// eslint-disable-next-line no-restricted-imports
+import { statementOf } from '../../../vendor/tonto/packages/language/out/lsp/stated-axioms.js';
 
 /**
  * Where the model a file belongs to starts, by the language's own rule: the
@@ -47,6 +54,8 @@ export class ViewSession {
     private opened: Promise<void> | undefined;
     /** Buffers the editor holds that differ from what is on disk. */
     private readonly dirty = new Map<string, string>();
+    /** The same for documents of axioms, which are no part of the structural workspace. */
+    private readonly dirtyAxioms = new Map<string, string>();
 
     constructor(private readonly options: SessionOptions = {}) {}
 
@@ -70,6 +79,10 @@ export class ViewSession {
      */
     async update(uri: string, text: string): Promise<void> {
         await this.open();
+        if (isAxiomDocument(uri)) {
+            this.dirtyAxioms.set(URI.parse(uri).toString(), text);
+            return;
+        }
         this.dirty.set(uri, text);
         const parsed = URI.parse(uri);
         const documents = this.services.shared.workspace.LangiumDocuments;
@@ -84,6 +97,10 @@ export class ViewSession {
     /** Forgets an editor buffer, so the file on disk is read again. */
     async revert(uri: string): Promise<void> {
         await this.open();
+        if (isAxiomDocument(uri)) {
+            this.dirtyAxioms.delete(URI.parse(uri).toString());
+            return;
+        }
         this.dirty.delete(uri);
         const parsed = URI.parse(uri);
         const documents = this.services.shared.workspace.LangiumDocuments;
@@ -317,11 +334,84 @@ export class ViewSession {
         return node => provider.getDocumentation(node as never);
     }
 
+    /**
+     * What the axioms say about each declaration, for `derive`.
+     *
+     * Each ontology is read with the axioms its own header lists, as the
+     * language's hover reads it, and answers for its own declarations. A file
+     * no header lists is a draft and says nothing here.
+     *
+     * Read after `models()`, whose build is what decided ownership.
+     */
+    async axioms(): Promise<(node: AstNode) => StatedAxioms | undefined> {
+        await this.open();
+        const stated = new Map<string, StatedAxioms>();
+        for (const unit of publicationWorkspace(this.services.shared).units) {
+            // Most ontologies have no axioms, and then there is nothing to wait for.
+            if (!unit.root || !unit.declaration?.axioms.length) {
+                continue;
+            }
+            let reading: Awaited<ReturnType<typeof readingOf>>;
+            try {
+                reading = await readingOf(this.services.shared, unit, this.dirtyAxioms);
+            } catch {
+                // A model being typed can be one the axioms cannot be read
+                // against. The classes are still worth drawing without them.
+                continue;
+            }
+            const own = new Set([unit.root, ...unit.packages.map(one => AstUtils.getDocument(one))]
+                .map(document => document.uri.toString()));
+            for (const axiom of reading?.insight?.stated ?? []) {
+                if (axiom.role !== 'defined' && axiom.role !== 'invariant') {
+                    continue;
+                }
+                const document = reading!.axioms.find(one => one.source === axiom.source);
+                const invariant = axiom.role === 'invariant' && document
+                    ? invariantAt(statementOf(document, axiom)) : undefined;
+                for (const target of axiom.targets.filter(one => own.has(one.source))) {
+                    const known = stated.get(key(target)) ?? { isDefined: false, invariants: [] };
+                    known.isDefined ||= axiom.role === 'defined';
+                    if (invariant) {
+                        known.invariants.push(invariant);
+                    }
+                    stated.set(key(target), known);
+                }
+            }
+        }
+        return node => stated.size > 0 && node.$cstNode
+            ? stated.get(key(declarationOf(AstUtils.getDocument(node), node))) : undefined;
+    }
+
     private documentOf(uri: string): LangiumDocument | undefined {
         const parsed = URI.parse(uri);
         const documents = this.services.shared.workspace.LangiumDocuments;
         return documents.hasDocument(parsed) ? documents.getDocument(parsed) : undefined;
     }
+}
+
+/** Whether a file holds axioms, which a session reads beside the model and not as part of it. */
+export function isAxiomDocument(uri: string): boolean {
+    return uri.endsWith('.axioms');
+}
+
+/**
+ * `invariant name: formula` on one line. Put together from the tokens, which
+ * leaves the comments out; a space stands wherever the author left one.
+ */
+function invariantAt(found: ReturnType<typeof statementOf>): ViewInvariant | undefined {
+    if (!found) {
+        return undefined;
+    }
+    const tokens = found.tokens.slice(found.statement.from, found.statement.to).filter(token => token.text);
+    const colon = tokens.findIndex(token => token.text === ':');
+    if (colon < 1 || colon > 2 || colon === tokens.length - 1) {
+        return undefined;
+    }
+    const formula = tokens.slice(colon + 1).reduce((text, token, index, all) => {
+        const before = all[index - 1];
+        return text + (before && before.offset + before.text.length < token.offset ? ' ' : '') + token.text;
+    }, '');
+    return { ...(colon === 2 ? { name: tokens[1]!.text } : {}), formula };
 }
 
 function documentUri(model: Model): string | undefined {

@@ -7,7 +7,7 @@ import { handlesFor } from '../src/handles.js';
 import { derivationLine, drawTrees, labelWidth, render } from '../src/render.js';
 import { curvedRoute, pathData, roundedRoute, routeEdge } from '../src/route.js';
 import { darkTheme, lightTheme } from '../src/theme.js';
-import { attributeLines, FONT, multiplicityLabel, sizeOf, textWidth, wrappedAttributeLines } from '../src/measure.js';
+import { attributeLines, FONT, multiplicityLabel, sizeOf, textWidth, wrappedAttributeLines, wrappedInvariantLines } from '../src/measure.js';
 
 const display = { ...defaultDisplayOptions };
 
@@ -509,6 +509,47 @@ describe('drawing', () => {
             }]
         };
         expect(attributeLines(person, display)).toEqual(['cpf: const unique derived string']);
+    });
+
+    test('puts a slash before every name an axiom defines', () => {
+        const view = related();
+        const edge = view.edges[0] as ViewRelation;
+        view.nodes[1]!.isDefined = true;
+        edge.isDefined = true;
+        edge.sourceEnd.isDefined = true;
+        const svg = drawn(view, display).svg;
+        expect(svg).toContain('>/Employee<');
+        expect(svg).toContain('>/binds<');
+        expect(svg).toContain('>/contracts<');
+        expect(svg).toContain('>Contract<');
+    });
+
+    test('lists invariants only when asked, wrapped inside the card that holds them', () => {
+        const loan = {
+            ...model().nodes[0]!,
+            name: 'Loan',
+            invariants: [
+                { name: 'alreadyHeld', formula: 'book.acquiredOn <= lentOn and lentOn < dueOn and some borrower' },
+                { formula: 'some book' }
+            ]
+        };
+        const shown = { ...display, showInvariants: true };
+        expect(wrappedInvariantLines(loan, display)).toEqual([]);
+        expect(wrappedInvariantLines(loan, { ...shown, taxonomyOnly: true })).toEqual([]);
+        const rows = wrappedInvariantLines(loan, shown);
+        expect(rows.length).toBeGreaterThan(2);
+        expect(rows.join(' ')).toBe(
+            '{alreadyHeld: book.acquiredOn <= lentOn and lentOn < dueOn and some borrower} {some book}');
+
+        const size = sizeOf(loan, shown);
+        expect(size.height).toBeGreaterThan(sizeOf(loan, display).height);
+        const svg = render({
+            view: { groups: [], nodes: [loan], edges: [], gensets: [] },
+            positions: { [loan.id]: { x: 0, y: 0, ...size } }, display: shown
+        }).svg;
+        const baselines = [...svg.matchAll(/class="tv-attribute"[^>]* y="([\d.]+)"/g)].map(match => Number(match[1]));
+        expect(baselines.length).toBeGreaterThan(rows.length);
+        expect(Math.max(...baselines)).toBeLessThan(size.height);
     });
 
     test('leaves placed elements where they are and finds room for the rest', () => {

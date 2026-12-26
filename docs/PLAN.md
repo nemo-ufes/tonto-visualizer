@@ -285,6 +285,8 @@ Parity *and* the notation the redesign can express, in the first release:
 
 - classes with `«stereotype»`, nature fill, attribute compartment (with
   `@begin` / `@end`, `ordered`, `const`, `addOnly`, `unique`, `derived`, cardinalities);
+- `/` before a name an axiom defines, and an optional compartment of the class's
+  invariants, both as the language resolves the `.axioms` files a header lists;
 - datatypes and enumerations, with literals;
 - generalizations, and **generalization sets** as one shared triangle labelled
   `{disjoint, complete}` with the set's name, `categorizer` drawn as the

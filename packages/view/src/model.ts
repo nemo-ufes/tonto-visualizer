@@ -47,6 +47,16 @@ export interface ViewAttribute {
      */
     isUnique?: true;
     isDerived: boolean;
+    /** An axiom defines it, so its name is drawn as UML's derived elements are: `/name`. */
+    isDefined?: true;
+}
+
+/** An invariant the axioms state of a class. */
+export interface ViewInvariant {
+    /** Absent for one written without a name. */
+    name?: string;
+    /** As its author wrote it, on one line and without comments. */
+    formula: string;
 }
 
 export interface ViewNode {
@@ -66,6 +76,10 @@ export interface ViewNode {
     /** Cardelli's reading: the instances are every specialization of the base. */
     isPowerType?: boolean;
     attributes: ViewAttribute[];
+    /** An axiom defines it, so its name is drawn as UML's derived elements are: `/name`. */
+    isDefined?: true;
+    /** The invariants of the class itself; those it inherits are on the cards above it. */
+    invariants?: ViewInvariant[];
     /** Enumeration literals, in declaration order. */
     literals?: string[];
     /**
@@ -99,6 +113,8 @@ export interface ViewRelationEnd {
     isAddOnly: boolean;
     subsets?: string;
     redefines?: string;
+    /** An axiom defines it, so its name is drawn as UML's derived elements are: `/name`. */
+    isDefined?: true;
     /** Set on the end carrying the whole-part diamond. */
     isWhole?: boolean;
 }
@@ -127,6 +143,8 @@ export interface ViewRelation {
     /** `mediation`, `material`, `componenthood`, ... */
     stereotype?: string;
     name?: string;
+    /** An axiom defines it, so its name is drawn as UML's derived elements are: `/name`. */
+    isDefined?: true;
     sourceEnd: ViewRelationEnd;
     targetEnd: ViewRelationEnd;
     /** A parthood is drawn with a diamond; this says which end holds it. */

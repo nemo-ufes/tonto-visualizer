@@ -10,4 +10,4 @@ export * from './source.js';
 export { colorOf } from './natures.js';
 export { derive, filterDerivedMaterial, packageName, PackageNames } from './derive.js';
 export * from './outline.js';
-export type { DeriveInput } from './derive.js';
+export type { DeriveInput, StatedAxioms } from './derive.js';

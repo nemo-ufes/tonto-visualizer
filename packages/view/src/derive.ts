@@ -47,11 +47,18 @@ import type {
     ViewEdge,
     ViewGenset,
     ViewGroup,
+    ViewInvariant,
     ViewModel,
     ViewNode,
     ViewRelation,
     ViewRelationEnd
 } from './model.js';
+
+/** What the axioms say about one declaration. */
+export interface StatedAxioms {
+    isDefined: boolean;
+    invariants: ViewInvariant[];
+}
 
 export interface DeriveInput {
     /**
@@ -65,6 +72,8 @@ export interface DeriveInput {
     focus?: string;
     /** `///` documentation, which the language reads from hidden tokens. */
     documentation?: (node: AstNode) => string | undefined;
+    /** What the ontology's axioms say, which the language reads from files of their own. */
+    axioms?: (node: AstNode) => StatedAxioms | undefined;
 }
 
 export function derive(input: DeriveInput): ViewModel {
@@ -406,6 +415,8 @@ class Derivation {
             isExternal,
             ...(declaration.isPowerType ? { isPowerType: true } : {}),
             attributes: this.attributesOf(declaration.attributes),
+            ...this.definedBy(declaration),
+            ...this.invariantsOf(declaration),
             ...this.documentedAt(declaration)
         };
         this.put(node);
@@ -466,6 +477,7 @@ class Derivation {
             color: DATATYPE_COLOR,
             isExternal,
             attributes: this.attributesOf(declaration.attributes),
+            ...this.invariantsOf(declaration),
             ...(isEnum ? { literals: declaration.literals.map(literal => literal.name) } : {}),
             ...this.documentedAt(declaration)
         });
@@ -514,6 +526,7 @@ class Derivation {
             target,
             ...(relation.stereotype ? { stereotype: relation.stereotype } : {}),
             ...(relation.name ? { name: relation.name } : {}),
+            ...this.definedBy(relation),
             sourceEnd: this.endOf(relation.sourceMeta, cardinality(relation.sourceCardinality), whole === 'source'),
             targetEnd: this.endOf(relation.targetMeta, cardinality(relation.targetCardinality), whole === 'target'),
             ...(whole ? { whole } : {}),
@@ -725,7 +738,8 @@ class Derivation {
                 isConst: attribute.isConst,
                 isAddOnly: attribute.isAddOnly,
                 ...(attribute.isUnique ? { isUnique: true as const } : {}),
-                isDerived: attribute.isDerived
+                isDerived: attribute.isDerived,
+                ...this.definedBy(attribute)
             }));
     }
 
@@ -749,8 +763,18 @@ class Derivation {
             isAddOnly: meta?.isAddOnly ?? false,
             ...(meta?.subsets?.$refText ? { subsets: meta.subsets.$refText } : {}),
             ...(meta?.redefines?.$refText ? { redefines: meta.redefines.$refText } : {}),
+            ...(meta ? this.definedBy(meta) : {}),
             ...(isWhole ? { isWhole: true } : {})
         };
+    }
+
+    private definedBy(node: AstNode): { isDefined?: true } {
+        return this.input.axioms?.(node)?.isDefined ? { isDefined: true } : {};
+    }
+
+    private invariantsOf(node: AstNode): { invariants?: ViewInvariant[] } {
+        const invariants = this.input.axioms?.(node)?.invariants ?? [];
+        return invariants.length > 0 ? { invariants } : {};
     }
 
     private documentedAt(node: AstNode): { documentation?: string; source?: SourceLocation } {

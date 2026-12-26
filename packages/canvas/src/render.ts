@@ -17,8 +17,8 @@ import {
     segmentsProperlyCross, sideOf
 } from './geometry.js';
 import {
-    fontMetrics, multiplicityLabel, NODE, nodeLabel, PACKAGE_TAB, packageLocationLine, packageTabWidth,
-    stereotypeLabel, taggedValueLabel, textWidth, wrappedAttributeLines
+    definedName, fontMetrics, multiplicityLabel, NODE, nodeLabel, PACKAGE_TAB, packageLocationLine, packageTabWidth,
+    stereotypeLabel, taggedValueLabel, textWidth, wrappedAttributeLines, wrappedInvariantLines
 } from './measure.js';
 import type { FontMetrics } from './measure.js';
 import type { Positions } from './place.js';
@@ -923,7 +923,8 @@ export function drawNode(
     if (node.kind === 'package') {
         return drawPackage(node, rect, display, theme, isSelected);
     }
-    const lines = wrappedAttributeLines(node, display, rect.width - font.cardPadding * 2);
+    const inside = rect.width - font.cardPadding * 2;
+    const compartments = [wrappedAttributeLines(node, display, inside), wrappedInvariantLines(node, display, inside)];
     const fill = display.showColors && node.kind !== 'unresolved' ? node.color : theme.surface;
     const classes = ['tv-node',
         node.kind === 'unresolved' ? 'tv-unresolved' : '',
@@ -950,7 +951,7 @@ export function drawNode(
     }
 
     let compartment = '';
-    if (lines.length > 0) {
+    for (const lines of compartments.filter(one => one.length > 0)) {
         compartment += `<line x1="${rect.x}" y1="${y}" x2="${rect.x + rect.width}" y2="${y}" stroke="${theme.line}" stroke-width="1"/>`;
         let lineY = y + NODE.headerGap;
         for (const line of lines) {
@@ -958,6 +959,7 @@ export function drawNode(
             compartment += `<text class="tv-attribute" x="${rect.x + font.cardPadding}" y="${lineY}">${escape(line)}</text>`;
             lineY += NODE.lineHeight * font.scale - font.attribute;
         }
+        y += lines.length * NODE.lineHeight * font.scale + NODE.headerGap * 2;
     }
 
     const title = node.documentation
@@ -1138,7 +1140,7 @@ export function labelWidth(edge: ViewEdge, display: DisplayOptions): number {
     const font = fontMetrics(display);
     const ends = [edge.sourceEnd, edge.targetEnd].map(end => {
         const parts = [
-            display.showRoleNames ? end.role : undefined,
+            display.showRoleNames && end.role ? definedName(end.role, end) : undefined,
             display.showEndDecorations && end.isAddOnly ? '{addOnly}' : undefined,
             display.showEndDecorations && end.subsets ? `{subsets ${end.subsets}}` : undefined,
             display.showEndDecorations && end.redefines ? `{redefines ${end.redefines}}` : undefined
@@ -1146,7 +1148,7 @@ export function labelWidth(edge: ViewEdge, display: DisplayOptions): number {
         return textWidth(parts, font.edge, false, font.kind);
     });
     const middle = Math.max(
-        display.showRelationNames && edge.name ? textWidth(edge.name, font.edge, false, font.kind) : 0,
+        display.showRelationNames && edge.name ? textWidth(definedName(edge.name, edge), font.edge, false, font.kind) : 0,
         display.showRelationStereotypes && edge.stereotype
             ? textWidth(`«${edge.stereotype}»`, font.edgeStereotype, false, font.kind) : 0
     );
@@ -1566,7 +1568,7 @@ function relationLabels(
     const stereotypeOf = (one: ViewRelation): string | undefined =>
         (display.showRelationStereotypes && one.stereotype ? `«${one.stereotype}»` : undefined);
     const nameOf = (one: ViewRelation): string | undefined =>
-        (display.showRelationNames && one.name ? one.name : undefined);
+        (display.showRelationNames && one.name ? definedName(one.name, one) : undefined);
 
     // An unnamed relation still reads one way -- `Contract ▶ Employee` -- and
     // its triangle says which, as a named one's does. Not a parthood: the
@@ -1632,7 +1634,7 @@ function endLabel(
 
     const role: string[] = [];
     if (display.showRoleNames && end.role) {
-        role.push(end.role);
+        role.push(definedName(end.role, end));
     }
     if (display.showEndDecorations) {
         if (end.isAddOnly) {

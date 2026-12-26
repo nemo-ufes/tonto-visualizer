@@ -76,6 +76,8 @@ export interface DisplayOptions {
     /** A stable size preset, so saved layouts do not depend on editor zoom. */
     fontSize: DiagramFontSize;
     showAttributes: boolean;
+    /** List a class's invariants in a compartment of its own. Off by default: a formula is long, and widens every card it is on. */
+    showInvariants: boolean;
     showCardinalities: boolean;
     /**
      * Write a cardinality of exactly one as `1`: one the model states (`[1]`,
@@ -156,6 +158,7 @@ export const defaultDisplayOptions: DisplayOptions = {
     fontFamily: 'sans',
     fontSize: 'medium',
     showAttributes: true,
+    showInvariants: false,
     showCardinalities: true,
     showExactlyOne: false,
     showRelationNames: true,

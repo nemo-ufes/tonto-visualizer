@@ -181,6 +181,11 @@ export function multiplicityLabel(cardinality: string | undefined, showExactlyOn
     return lower === '0' && upper === '*' ? '*' : `${lower}..${upper}`;
 }
 
+/** A name as it is drawn: UML's `/` before it when an axiom defines what it names. */
+export function definedName(name: string, one: { isDefined?: true }): string {
+    return one.isDefined ? `/${name}` : name;
+}
+
 /** The lines of the attribute compartment, as they are drawn. */
 export function attributeLines(node: ViewNode, options: DisplayOptions): string[] {
     if (options.taxonomyOnly || options.partonomyOnly || !options.showAttributes) {
@@ -204,7 +209,7 @@ export function attributeLines(node: ViewNode, options: DisplayOptions): string[
         // follows the same option.
         const multiplicity = multiplicityLabel(attribute.cardinality, options.showExactlyOne);
         const cardinality = multiplicity ? ` [${multiplicity}]` : '';
-        return `${stereotypes ? `${stereotypes} ` : ''}${attribute.name}: ${flags ? `${flags} ` : ''}${attribute.type}${cardinality}`;
+        return `${stereotypes ? `${stereotypes} ` : ''}${definedName(attribute.name, attribute)}: ${flags ? `${flags} ` : ''}${attribute.type}${cardinality}`;
     });
 }
 
@@ -214,8 +219,33 @@ export function wrappedAttributeLines(
     options: DisplayOptions,
     maxWidth = fontMetrics(options).attributeWrapWidth
 ): string[] {
+    return wrapped(attributeLines(node, options), fontMetrics(options), maxWidth);
+}
+
+/**
+ * The invariants compartment, each in the braces UML writes a constraint in.
+ *
+ * Wrapped in every typeface, where an attribute is only in a condensed one: a
+ * formula runs to several times the length of an attribute, and one of them
+ * would otherwise decide how wide the card is.
+ */
+export function wrappedInvariantLines(
+    node: ViewNode, options: DisplayOptions, maxWidth = invariantWrapWidth(options)
+): string[] {
+    if (options.taxonomyOnly || options.partonomyOnly || !options.showInvariants) {
+        return [];
+    }
+    const lines = (node.invariants ?? []).map(one => `{${one.name ? `${one.name}: ` : ''}${one.formula}}`);
+    return wrapped(lines, fontMetrics(options), maxWidth);
+}
+
+function invariantWrapWidth(options: DisplayOptions): number {
     const font = fontMetrics(options);
-    return attributeLines(node, options).flatMap(line => {
+    return Math.min(font.attributeWrapWidth, 230 * font.scale);
+}
+
+function wrapped(lines: string[], font: FontMetrics, maxWidth: number): string[] {
+    return lines.flatMap(line => {
         const words = line.split(' ');
         const rows: string[] = [];
         let row = '';
@@ -259,7 +289,7 @@ export function stereotypeLabel(node: ViewNode): string | undefined {
 }
 
 export function nodeLabel(node: ViewNode, options: DisplayOptions): string {
-    return options.qualifyNames && node.package ? `${node.package}::${node.name}` : node.name;
+    return definedName(options.qualifyNames && node.package ? `${node.package}::${node.name}` : node.name, node);
 }
 
 export function taggedValueLabel(node: ViewNode): string | undefined {
@@ -288,18 +318,27 @@ export function sizeOf(node: ViewNode, options: DisplayOptions): Size {
         return { width: round(width), height: round(height) };
     }
     const lines = wrappedAttributeLines(node, options, font.attributeWrapWidth);
-    const width = Math.max(
+    const withoutInvariants = Math.max(
         font.cardMinWidth,
         textWidth(label, font.name, true, font.kind) + font.cardPadding * 2,
         stereotype ? textWidth(stereotype, font.stereotype, false, font.kind) + font.cardPadding * 2 : 0,
         taggedValue ? textWidth(taggedValue, font.attribute, false, font.kind) + font.cardPadding * 2 : 0,
         ...lines.map(line => textWidth(line, font.attribute, false, font.kind) + font.cardPadding * 2)
     );
+    // A card already wider than the wrap for its name or attributes gives the
+    // formulas that width, as drawing it will.
+    const invariants = wrappedInvariantLines(node, options,
+        Math.max(invariantWrapWidth(options), withoutInvariants - font.cardPadding * 2));
+    const width = Math.max(withoutInvariants,
+        // `<`, `=` and `+` are wider than the average letter, and a formula is
+        // full of them: estimated as prose, one ran into the card's border.
+        ...invariants.map(line => textWidth(line, font.attribute, false, font.kind) * 1.05 + font.cardPadding * 2));
     const header = (stereotype ? NODE.stereotypeHeight * font.scale : 0)
         + NODE.nameHeight * font.scale
         + (taggedValue ? NODE.lineHeight * font.scale : 0)
         + NODE.headerGap * 2;
-    const body = lines.length > 0 ? lines.length * NODE.lineHeight * font.scale + NODE.headerGap * 2 : 0;
+    const body = [lines, invariants].reduce((height, rows) =>
+        height + (rows.length > 0 ? rows.length * NODE.lineHeight * font.scale + NODE.headerGap * 2 : 0), 0);
     return { width: round(width), height: round(header + body) };
 }
 

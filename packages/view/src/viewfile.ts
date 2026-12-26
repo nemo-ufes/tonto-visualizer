@@ -156,6 +156,7 @@ function readDisplayOptions(value: unknown): DisplayOptions {
         fontSize: oneOf(source.fontSize, ['small', 'medium', 'large'])
             ? source.fontSize : defaultDisplayOptions.fontSize,
         showAttributes: booleanOr(source.showAttributes, defaultDisplayOptions.showAttributes),
+        showInvariants: booleanOr(source.showInvariants, defaultDisplayOptions.showInvariants),
         showCardinalities: booleanOr(source.showCardinalities, defaultDisplayOptions.showCardinalities),
         showExactlyOne: booleanOr(source.showExactlyOne, defaultDisplayOptions.showExactlyOne),
         showRelationNames: booleanOr(source.showRelationNames, defaultDisplayOptions.showRelationNames),

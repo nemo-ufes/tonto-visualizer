@@ -12,7 +12,7 @@ import {
     contentAfter, derive, derivePackages, deriveWorkspacePackages, emptyViewFile, expandInverseIds, filterDerivedMaterial,
     idsAtSource, nodesInSelection, PackageNames, packagesInScope, reconcile, renamedId, renamesBetween
 } from 'tonto-view';
-import { ViewSession } from 'tonto-view/session';
+import { isAxiomDocument, ViewSession } from 'tonto-view/session';
 import type { ViewMove } from './rename.js';
 import { autoLayout } from 'tonto-canvas';
 import { darkTheme, drawnSizes, lightTheme, movedTo, placeNewNodes, render, sizeOf } from 'tonto-canvas/draw';
@@ -197,17 +197,17 @@ export class DiagramPanel {
             (message: FromPanel) => void this.receive(message), undefined, this.disposables);
 
         this.disposables.push(vscode.workspace.onDidChangeTextDocument(event => {
-            if ((event.document === this.document || this.inWorkspace(event.document.uri)) && updateMode() === 'onType') {
+            if (this.isDrawnFrom(event.document) && updateMode() === 'onType') {
                 this.schedule();
             }
         }));
         this.disposables.push(vscode.workspace.onDidSaveTextDocument(document => {
-            if ((document === this.document || this.inWorkspace(document.uri)) && updateMode() === 'onSave') {
+            if (this.isDrawnFrom(document) && updateMode() === 'onSave') {
                 this.schedule();
             }
         }));
         this.disposables.push(vscode.workspace.onDidCloseTextDocument(document => {
-            if (document.languageId === 'tonto' && (document === this.document || this.inWorkspace(document.uri))) {
+            if ((document.languageId === 'tonto' || isAxioms(document)) && this.isDrawnFrom(document)) {
                 this.closedBuffers.add(document.uri.toString());
                 this.schedule();
             }
@@ -816,6 +816,11 @@ export class DiagramPanel {
                 }
             }
         }
+        for (const open of vscode.workspace.textDocuments) {
+            if (isAxioms(open)) {
+                await session.update(open.uri.toString(), open.getText());
+            }
+        }
         if (generation !== this.generation
             || session !== this.session || store !== this.store || document !== this.document
             || workspaceFolders !== this.workspaceFolders) {
@@ -833,6 +838,7 @@ export class DiagramPanel {
         }
 
         const models = await session.models();
+        const axioms = await session.axioms();
         if (generation !== this.generation
             || session !== this.session || store !== this.store || document !== this.document
             || workspaceFolders !== this.workspaceFolders) {
@@ -876,6 +882,7 @@ export class DiagramPanel {
             models,
             ...(this.focusPackages[0] ? { focus: this.focusPackages[0] } : {}),
             documentation: session.documentation(),
+            axioms,
             options: outline && ontologyPackages
                 ? { ...options, includedPackages: options.includedPackages ?? ontologyPackages }
                 : options
@@ -1076,6 +1083,14 @@ export class DiagramPanel {
 
     private sizes(display: DisplayOptions): Record<string, { width: number; height: number }> {
         return Object.fromEntries(this.view.nodes.map(node => [node.id, sizeOf(node, display)]));
+    }
+
+    /**
+     * Whether an edit to a document can change the picture. Any file of axioms
+     * may: which ontology lists it is only known once the model is read.
+     */
+    private isDrawnFrom(document: vscode.TextDocument): boolean {
+        return document === this.document || this.inWorkspace(document.uri) || isAxioms(document);
     }
 
     private inWorkspace(uri: vscode.Uri): boolean {
@@ -1578,4 +1593,9 @@ function workspaceViewUri(base: vscode.Uri, diagram: 'packages' | 'classes'): vs
 function nonceOf(): string {
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     return Array.from({ length: 32 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+}
+
+/** By name, since the language id comes from whichever tonto extension is installed. */
+function isAxioms(document: vscode.TextDocument): boolean {
+    return document.uri.scheme === 'file' && isAxiomDocument(document.uri.path);
 }

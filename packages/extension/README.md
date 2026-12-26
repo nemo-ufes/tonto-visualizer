@@ -56,6 +56,8 @@ Each class is coloured by the nature its instances have, as the language works i
 
 The notation covers stereotypes and attributes, datatypes and enumerations, generalizations and generalization sets (one shared triangle with `{disjoint, complete}`), relation stereotypes and reading direction, whole-part diamonds, `instanceOf`, and `derivedFrom`.
 
+When the ontology lists axioms (`ontology library axioms lending`), a `/` before the name of a class, attribute, relation or role says that a definition in the `.axioms` file determines it. **Invariants**, under the gear, lists each class's own invariants in a compartment below its attributes. It is off by default. An invariant written outside a `context` is not on any card.
+
 ## Arrange it by hand
 
 Drag classes to arrange them; select several with a marquee; pin, align and distribute them. Select a line to show its handles: drag a hollow midpoint to add a bend, drag a solid handle to move one, and press Delete to remove it. **Tonto: Arrange Diagram Automatically** places whatever you have not placed yourself; adding a class never moves the ones you have already arranged. **Tonto: Undo Diagram Change** and **Redo** step through arrangement changes.

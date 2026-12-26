@@ -26,6 +26,72 @@ async function viewOfText(text: string, options?: Parameters<typeof derive>[0]['
     return derive({ models: await session.models(), ...(options ? { options } : {}) });
 }
 
+describe('what the axioms say', () => {
+    const model = `
+ontology library axioms lending
+kind Person
+role Borrower specializes Person {
+    bookCount: number
+}
+kind Book {
+    acquiredOn: const date
+}
+relator Loan {
+    @begin lentOn: const date
+    @mediation (loans) [1..*] -- [1] (const borrower) Borrower
+    @mediation (loan) [0..1] -- [1] (const book) Book
+}
+relation Person [*] -- mayRead -- [*] Book
+`;
+    const lending = `axioms lending of library
+definition: Borrower iff some loans
+definition: mayRead(p, b) iff some l: Loan | l.borrower = p and l.book = b
+context Borrower { definition: bookCount = #loans }
+context Loan {
+    invariant alreadyHeld: book.acquiredOn // held before it is lent
+        <= lentOn
+    invariant: some borrower
+    conjecture held: some book
+}
+`;
+    async function viewWith(axioms: string, text = model) {
+        const session = new ViewSession();
+        const at = (file: string) => pathToFileURL(resolve(parties, file)).toString();
+        await session.update(at('draft.tonto'), text);
+        await session.update(at('lending.axioms'), axioms);
+        return derive({ models: await session.models(), axioms: await session.axioms() });
+    }
+
+    test('marks the class, the attribute and the relation an axiom defines, and no other', async () => {
+        const view = await viewWith(lending);
+        expect(view.nodes.filter(one => one.isDefined).map(one => one.name)).toEqual(['Borrower']);
+        expect(node(view, 'library::Borrower').attributes[0]).toMatchObject({ name: 'bookCount', isDefined: true });
+        expect(node(view, 'library::Book').attributes[0]).not.toHaveProperty('isDefined');
+        expect(view.edges.filter(edge => edge.kind === 'relation' && edge.isDefined))
+            .toEqual([expect.objectContaining({ name: 'mayRead' })]);
+    });
+
+    test('lists the invariants of a class as written, and not its conjectures', async () => {
+        const view = await viewWith(lending);
+        expect(node(view, 'library::Loan').invariants).toEqual([
+            { name: 'alreadyHeld', formula: 'book.acquiredOn <= lentOn' },
+            { formula: 'some borrower' }
+        ]);
+        expect(node(view, 'library::Borrower')).not.toHaveProperty('invariants');
+    });
+
+    test('keeps what can be read while an axiom is being typed', async () => {
+        const view = await viewWith(`${lending}\ncontext Book { invariant recent: acquiredOn > `);
+        expect(node(view, 'library::Borrower').isDefined).toBe(true);
+        expect(node(view, 'library::Loan').invariants).toHaveLength(2);
+    });
+
+    test('ignores a file of axioms that no ontology lists', async () => {
+        const view = await viewWith(lending, model.replace(' axioms lending', ''));
+        expect(view.nodes.some(one => one.isDefined || one.invariants)).toBe(false);
+    });
+});
+
 describe('the view of a model', () => {
 
     test('is the whole model, and nothing the standard library declares', async () => {
