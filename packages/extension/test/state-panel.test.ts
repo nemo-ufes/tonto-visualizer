@@ -174,6 +174,16 @@ describe('the state panel', () => {
         expect(redone.positions['Monday/Ana']).toMatchObject({ x: before.x + 8, y: before.y + 8 });
     });
 
+    test('makes room for links that follow, unless something was placed by hand', async () => {
+        const before = last().positions;
+        const computed = await drawnAfter(() => send({ type: 'states', states: { showComputed: true } }));
+        expect(computed.positions['Monday/L1']).not.toEqual(before['Monday/L1']);
+        const { x, y } = computed.positions['Monday/L1']!;
+        send({ type: 'moved', positions: { 'Monday/L1': { x: x + 8, y } }, rerouted: [] });
+        const plain = await drawnAfter(() => send({ type: 'states', states: { showComputed: false } }));
+        expect(plain.positions['Monday/L1']).toMatchObject({ x: x + 8, y });
+    });
+
     test('arranges one state without moving the others', async () => {
         const before = last().positions;
         await drawnAfter(() => send({ type: 'states', states: { only: 'state:Two' } }));

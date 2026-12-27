@@ -7,7 +7,7 @@
  * drawn, and what each thing is called on the page.
  */
 
-import { getRelationSource, isParthood, isUltimateSortal, wholeEndOf } from './language.js';
+import { getRelationSource, isClassDeclaration, isParthood, isUltimateSortal, wholeEndOf } from './language.js';
 import type { Relation, StateContents, StateFinding, StatePlace } from './language.js';
 import type {
     SourceLocation, StateVerdict, ViewEdge, ViewGroup, ViewModel, ViewNode, ViewRelation, ViewRelationEnd, ViewValue
@@ -29,6 +29,7 @@ export interface DeriveStatesInput {
     options?: Partial<StateOptions>;
 }
 
+type Classifier = NonNullable<ReturnType<typeof getRelationSource>>;
 type StateLink = StateContents['links'][number];
 type StateIndividual = StateContents['individuals'][number];
 type StateType = StateContents['types'][number];
@@ -261,6 +262,7 @@ class StateDerivation {
         const relation = this.input.relationAt?.(link.relation);
         const documentation = relation ? this.input.documentation?.(relation) : undefined;
         const whole = relation && isParthood(relation) ? wholeEndOf(relation) : undefined;
+        const founders = relation ? this.foundersOf(link, relation).map(id => this.id(id)) : [];
         const role = (end: Relation['sourceMeta']): ViewRelationEnd => ({
             ...(end?.name ? { role: end.name } : {}), isConst: false, isAddOnly: false
         });
@@ -274,11 +276,35 @@ class StateDerivation {
             targetEnd: { ...role(relation?.targetMeta), ...(whole === 'target' ? { isWhole: true } : {}) },
             ...(whole ? { whole } : {}),
             ...(link.isStated ? {} : { isDefined: true as const }),
+            ...(founders.length > 0 ? { derivedFrom: founders } : {}),
             ...(documentation ? { documentation } : {}),
             // The fact that states it, or the relation when none does.
             source_: locationAt(link.at ?? link.relation)
         };
         return [named(straight, link.name)];
+    }
+
+    /**
+     * The relators a link is there because of: of what its relation is
+     * `derivedFrom`, those that mediate both of its ends. All the state's
+     * links are searched, whatever is drawn.
+     */
+    private foundersOf(link: StateLink, relation: Relation): string[] {
+        const classes = relation.derivedFrom.map(one => one.ref).filter(one => one !== undefined);
+        if (classes.length === 0) {
+            return [];
+        }
+        const mediates = new Map<string, Set<string>>();
+        for (const one of this.state.links) {
+            const mediation = this.input.relationAt?.(one.relation);
+            const owner = mediation?.stereotype === 'mediation' ? getRelationSource(mediation) : undefined;
+            // The mediation can be declared above the relator or below it.
+            if (owner && classes.some(founder => isKindOf(owner, founder) || isKindOf(founder, owner))) {
+                mediates.set(one.source, (mediates.get(one.source) ?? new Set()).add(one.target));
+            }
+        }
+        return [...mediates].filter(([id, ends]) =>
+            this.nodes.has(id) && ends.has(link.source) && ends.has(link.target)).map(([id]) => id);
     }
 
     /**
@@ -368,6 +394,23 @@ function named(edge: ViewRelation, name: string | undefined): ViewRelation {
         return { ...rest, name: `«${stereotype}»` };
     }
     return edge;
+}
+
+/** Whether a class is another, or specializes it at any remove. */
+function isKindOf(one: Classifier, other: Classifier): boolean {
+    const pending = [one];
+    const seen = new Set<Classifier>();
+    for (let next = pending.pop(); next; next = pending.pop()) {
+        if (next === other) {
+            return true;
+        }
+        if (!seen.has(next)) {
+            seen.add(next);
+            pending.push(...(isClassDeclaration(next) ? next.specializes : [])
+                .map(general => general.ref).filter(general => general !== undefined));
+        }
+    }
+    return false;
 }
 
 /** What tells a relation from the others between the same two, without saying where it is written. */

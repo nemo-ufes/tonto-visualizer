@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { DisplayOptions, StateVerdict, ViewModel, ViewNode, ViewRelation } from 'tonto-view';
 import { defaultStateDisplayOptions } from 'tonto-view';
 import type { Positions, Rect } from '../src/index.js';
-import { autoLayout, fontMetrics, groupBoxes, nodeLabel, overlaps, placeStates, render, sizeOf } from '../src/index.js';
+import { autoLayout, fontMetrics, groupBoxes, nodeLabel, overlaps, placeStates, render, segmentHitsRect, sizeOf } from '../src/index.js';
 
 const display: DisplayOptions = defaultStateDisplayOptions;
 
@@ -146,7 +146,58 @@ describe('placing states', () => {
         expect(await placeStates(view, sizesOf(view), dragged, {}, true)).toEqual(dragged);
     });
 
-    test('sets many relators on two sides of what they mediate', async () => {
+    const loan = (id: string) => individual(id, 'Loan', { natures: { natures: ['relators'], origin: 'classification' } });
+    const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+
+    function lending(...more: ViewRelation[]): ViewModel {
+        const view = state('A', 'satisfies');
+        view.nodes[0] = loan('A/L1');
+        view.edges.push(...more);
+        return view;
+    }
+
+    test('puts a relator between what it relates', async () => {
+        const view = lending();
+        const at = await placeStates(view, sizesOf(view), {});
+        expect(middle(at['A/L1']!).y).toBeGreaterThan(middle(at['A/Ana']!).y);
+        expect(middle(at['A/L1']!).y).toBeLessThan(middle(at['A/Blue']!).y);
+    });
+
+    test('puts a relator beside the link derived from it, which runs straight', async () => {
+        const view = lending(link('A/Ana', 'borrows', 'A/Blue', { isDefined: true, derivedFrom: ['A/L1'] }));
+        for (const direction of ['DOWN', 'RIGHT'] as const) {
+            const at = await placeStates(view, sizesOf(view), {}, { direction });
+            expect(segmentHitsRect(middle(at['A/Ana']!), middle(at['A/Blue']!), at['A/L1']!)).toBe(false);
+            const drawn = render({ view, positions: at, display, direction });
+            expect(drawn.paths['A/Ana-borrows-A/Blue']).toHaveLength(2);
+        }
+    });
+
+    test('keeps people on one rank whatever relates them to each other', async () => {
+        const view = lending(link('A/S1', 'supervisee', 'A/Ana'), link('A/S1', 'overseer', 'A/Bo'),
+            link('A/S2', 'supervisee', 'A/Bo'), link('A/S2', 'overseer', 'A/Cy'));
+        const more = [loan('A/S1'), loan('A/S2'), individual('A/Bo', 'Person'), individual('A/Cy', 'Person')];
+        view.nodes.push(...more);
+        view.groups[0]!.nodes.push(...more.map(node => node.id));
+        const at = await placeStates(view, sizesOf(view), {});
+        expect(new Set(['A/Ana', 'A/Bo', 'A/Cy'].map(id => at[id]!.y)).size).toBe(1);
+    });
+
+    test('seats a relator added later between what it relates', async () => {
+        const before = lending();
+        before.nodes.push(individual('A/Bo', 'Person'));
+        before.groups[0]!.nodes.push('A/Bo');
+        const placed = await placeStates(before, sizesOf(before), {});
+        const after = { ...before, nodes: [...before.nodes, loan('A/L2')],
+            groups: [{ ...before.groups[0]!, nodes: [...before.groups[0]!.nodes, 'A/L2'] }],
+            edges: [...before.edges, link('A/L2', 'borrower', 'A/Bo'), link('A/L2', 'bike', 'A/Blue')] };
+        const at = await placeStates(after, sizesOf(after), placed);
+        const [seat, bo, blue] = [middle(at['A/L2']!), middle(at['A/Bo']!), middle(at['A/Blue']!)];
+        expect(Math.hypot(seat.x - (bo.x + blue.x) / 2, seat.y - (bo.y + blue.y) / 2)).toBeLessThan(170);
+        expect(at['A/Bo']).toEqual(placed['A/Bo']);
+    });
+
+    test('sets many over the same two things on two sides of them', async () => {
         const view = state('A', 'satisfies');
         const loans = Array.from({ length: 8 }, (_, index) => individual(`A/M${index}`, 'Loan'));
         view.nodes.push(...loans);

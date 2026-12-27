@@ -490,9 +490,13 @@ label placer and the webview are the class diagram's.
   refutes one is valid, and an unchecked state has a dashed grey frame so that it
   is not taken for a failure.
 - **Each state is laid out alone**, and the frames are set in rows. One graph for
-  the file would interleave them. More than five relators over the same
-  individuals are put on two sides of them: in one row they were several times as
-  wide as a panel.
+  the file would interleave them. A state and those `like` it are laid out as
+  one graph and each given its part, so an addition has a seat from the start.
+- **A relator goes between what it relates**, on a rank of its own, and beside
+  the link derived from it, which runs straight. Things of one kind stay on one
+  rank; ranked by their relators, three people supervising one another were
+  stacked in a column every other line had to get past. ELK's stress layout was
+  tried for this and put relators outside as often as between.
 - **Nothing is saved.** States are edited to be checked, and their unnamed
   individuals have no name to save a position under. Positions last as long as
   the panel is open.

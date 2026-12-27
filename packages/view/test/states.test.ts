@@ -85,6 +85,10 @@ describe('a file of states', () => {
         const computed = borrows(await draw({ showComputed: true }));
         expect(computed.length).toBeGreaterThan(0);
         expect(computed.every(edge => edge.isDefined)).toBe(true);
+        // And each says which loan it is there because of.
+        expect(computed.find(edge => edge.source === 'Monday/Ana')).toMatchObject({
+            target: 'Monday/Blue', derivedFrom: ['Monday/L1']
+        });
     });
 
     test('marks whom a finding is about, and whether it was expected', () => {

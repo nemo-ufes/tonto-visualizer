@@ -59,6 +59,10 @@ export class StatePanel {
     private options = { showComputed: false, showDifferences: true };
     /** The state each file was last narrowed to, by group id. */
     private readonly only = new Map<string, string>();
+    /** Something was dragged since everything was last arranged, so nothing may be arranged unasked. */
+    private isByHand = false;
+    /** The next reading draws other links, and may set the page out again for them. */
+    private isRearranging = false;
     private selected = new Set<string>();
     private readonly closedBuffers = new Set<string>();
     private pending: NodeJS.Timeout | undefined;
@@ -156,6 +160,8 @@ export class StatePanel {
             this.past = [];
             this.future = [];
             this.selected = new Set();
+            this.isByHand = false;
+            this.isRearranging = false;
             this.isFitDue = true;
             this.panel.title = `States: ${nameOf(document.uri)}`;
         }
@@ -221,6 +227,16 @@ export class StatePanel {
 
     /** Places what is new in the view and shows it. */
     private async install(view: ViewModel): Promise<void> {
+        if (this.isRearranging) {
+            this.isRearranging = false;
+            if (!this.isByHand) {
+                this.remember(this.arrangement);
+                this.isFitDue = true;
+                await this.place(view, {});
+                this.send();
+                return;
+            }
+        }
         const visible = new Set(this.view.nodes.map(node => node.id));
         // Back from being unreadable or undone, an individual takes its old
         // place if nothing has been put there since.
@@ -295,6 +311,7 @@ export class StatePanel {
                 const moved = Object.fromEntries(Object.entries(positions)
                     .map(([id, rect]) => [id, { ...rect, x: rect.x + dx, y: rect.y + dy }]));
                 this.remember(arrangement);
+                this.isByHand &&= chosen.length > 0 || this.onlyShown() !== undefined;
                 await this.place(this.view, { ...arrangement.placements, ...movedTo(moved, arrangement.placements) });
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
@@ -316,6 +333,8 @@ export class StatePanel {
     stepBack(backwards: boolean): Promise<void> {
         return this.enqueue(async () => {
             const [from, to] = backwards ? [this.past, this.future] : [this.future, this.past];
+            // What comes back was perhaps set by hand, and was asked for either way.
+            this.isByHand = true;
             const next = from.pop();
             if (!next) {
                 void vscode.window.setStatusBarMessage(`Nothing to ${backwards ? 'undo' : 'redo'}`, 2000);
@@ -375,6 +394,7 @@ export class StatePanel {
     /** What the pointer did. The panel has drawn it already, unless frames had to give way. */
     private async move(moved: Record<string, Placement>, isResized: boolean): Promise<void> {
         this.remember(this.arrangement);
+        this.isByHand = true;
         const placements = { ...this.arrangement.placements };
         for (const [id, at] of Object.entries(moved)) {
             const { width, height } = isResized ? at : placements[id] ?? {};
@@ -431,6 +451,10 @@ export class StatePanel {
                     });
                 }
                 if (Object.keys(options).length > 0) {
+                    // Links that follow run past the relators they follow
+                    // from, which have to make way for them.
+                    this.isRearranging ||= options.showComputed !== undefined
+                        && options.showComputed !== this.options.showComputed;
                     this.options = { ...this.options, ...options };
                     await this.refresh();
                 }
