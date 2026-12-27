@@ -9,7 +9,7 @@
  */
 
 import type {
-    ContentOptions, DisplayOptions, EdgeRoute, LayoutOptions, Placement, ViewModel
+    ContentOptions, DisplayOptions, EdgeRoute, LayoutOptions, Placement, StateVerdict, ViewModel
 } from 'tonto-view';
 
 export interface Rect {
@@ -51,6 +51,15 @@ export type ToPanel =
         ontologyDiagram?: 'packages' | 'classes';
         workspaceDiagram?: 'packages' | 'classes';
         filters: FilterItem[];
+        /** Present for a diagram of states: which there are, and what of them is drawn. */
+        states?: {
+            /** By group id, in the order they are written. */
+            all: Array<{ id: string; name: string; verdict: StateVerdict }>;
+            /** The only one drawn. Absent when they all are. */
+            only?: string;
+            showComputed: boolean;
+            showDifferences: boolean;
+        };
         /** Centre and scale this newly opened view once; later redraws preserve the viewport. */
         fit?: boolean;
         /** Set when the model does not parse and the picture is the last good one. */
@@ -95,6 +104,8 @@ export type FromPanel =
     | { type: 'display'; display: Partial<DisplayOptions> }
     | { type: 'layout'; layout: Partial<LayoutOptions> }
     | { type: 'content'; content: Partial<ContentOptions> }
+    /** Which states to draw, and what of them. A null `only` is all of them. */
+    | { type: 'states'; states: { only?: string | null; showComputed?: boolean; showDifferences?: boolean } }
     | { type: 'autoLayout'; only?: string[] }
     | { type: 'hide'; ids: string[] }
     | { type: 'show'; ids: string[] }

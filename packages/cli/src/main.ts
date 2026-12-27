@@ -11,11 +11,11 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ContentOptions, DerivedMaterialMode, DisplayOptions, LayoutOptions, ViewFile } from 'tonto-view';
 import {
-    defaultDisplayOptions, defaultLayoutOptions, derive, derivePackages, PackageNames, packagesInScope,
-    readViewFile, reconcile
+    defaultDisplayOptions, defaultLayoutOptions, defaultStateDisplayOptions, derive, derivePackages, deriveStates, PackageNames, packagesInScope,
+    readViewFile, reconcile, stateAlone
 } from 'tonto-view';
-import { modelRoot, ViewSession } from 'tonto-view/session';
-import { autoLayout, darkTheme, placeNewNodes, render, sizeOf } from 'tonto-canvas';
+import { isStateDocument, modelRoot, ViewSession } from 'tonto-view/session';
+import { autoLayout, darkTheme, fontMetrics, placeNewNodes, render, sizeOf } from 'tonto-canvas';
 import { guide } from './guide.js';
 
 declare const __TONTOVIEW_VERSION__: string;
@@ -27,7 +27,9 @@ tonto-view --guide
 Prints the view model -- the nodes, edges, groups and generalization sets a
 diagram of the model would hold. An ontology manifest -- an "ontology"
 header with a "bundles" clause -- is drawn as a package diagram instead: its
-packages, the ontologies it imports, and the dependencies between them.
+packages, the ontologies it imports, and the dependencies between them. A
+.state file is drawn as its individuals and their links, each state in a frame
+that says how it came out.
 Operating rules for changing a diagram: tonto-view --guide
 
   --svg              draw it, rather than describing it
@@ -44,6 +46,8 @@ Operating rules for changing a diagram: tonto-view --guide
   --no-external      leave out elements from packages outside the view
   --no-datatypes     leave out datatypes and enumerations
   --derived-material <mode>  both (default), relators, or relations
+  --state <name>     of a .state file, only this state
+  --computed         of a .state file, also the links that follow from definitions
   --version, -V      print the CLI version
   --guide            operating rules for changing a saved diagram
 `;
@@ -77,6 +81,8 @@ export async function run(argv: string[]): Promise<number> {
     let direction: LayoutOptions['direction'] = defaultLayoutOptions.direction;
     let groupByPackage = defaultLayoutOptions.groupByPackage;
     let viewPath: string | undefined;
+    let onlyState: string | undefined;
+    let showComputed = false;
     let routingSpecified = false;
     let directionSpecified = false;
     let groupByPackageSpecified = false;
@@ -99,6 +105,15 @@ export async function run(argv: string[]): Promise<number> {
             }
             viewPath = name;
             index += 1;
+        } else if (argument === '--state') {
+            onlyState = argv[index + 1];
+            if (!onlyState) {
+                process.stderr.write('--state needs the name of a state\n');
+                return 2;
+            }
+            index += 1;
+        } else if (argument === '--computed') {
+            showComputed = true;
         } else if (argument === '--no-external') {
             showExternalReferences = false;
         } else if (argument === '--no-datatypes') {
@@ -149,6 +164,16 @@ export async function run(argv: string[]): Promise<number> {
         return 2;
     }
 
+    const drawsStates = isStateDocument(paths[0] ?? '');
+    if (drawsStates && (viewPath || taxonomyOnly || partonomyOnly || packages.length > 0)) {
+        process.stderr.write('--view, --package, --taxonomy-only and --partonomy-only are for a diagram of classes, not of states\n');
+        return 2;
+    }
+    if (!drawsStates && (onlyState || showComputed)) {
+        process.stderr.write('--state and --computed need a .state file\n');
+        return 2;
+    }
+
     let saved: ViewFile | undefined;
     if (viewPath) {
         try {
@@ -168,7 +193,7 @@ export async function run(argv: string[]): Promise<number> {
     const session = new ViewSession({ workspace: [folder] });
     const models = await session.models();
     const all = statSync(target).isDirectory() ? models : await session.modelsOf(pathToFileURL(target).toString());
-    const outline = statSync(target).isDirectory() ? undefined : await session.outline(pathToFileURL(target).toString());
+    const outline = drawsStates || statSync(target).isDirectory() ? undefined : await session.outline(pathToFileURL(target).toString());
 
     const content: ContentOptions = saved ? {
         ...saved.content,
@@ -189,7 +214,17 @@ export async function run(argv: string[]): Promise<number> {
     // share a name across ontologies, and so what each is called, is a fact
     // about the whole workspace and not about the one file drawn.
     const names = new PackageNames(models);
-    const view = outline ? derivePackages(outline) : derive({
+    const states = drawsStates ? deriveStates({
+        states: await session.states(pathToFileURL(target).toString(), readFileSync(target, 'utf8')),
+        relationAt: session.relations(),
+        documentation: session.documentation(),
+        options: { showComputed }
+    }) : undefined;
+    if (states && onlyState && !states.groups.some(group => group.name === onlyState)) {
+        process.stderr.write(`There is no state ${onlyState} in ${paths[0]}\n`);
+        return 2;
+    }
+    const view = states ? stateAlone(states, onlyState && `state:${onlyState}`) : outline ? derivePackages(outline) : derive({
         models,
         documentation: session.documentation(),
         axioms: await session.axioms(),
@@ -210,7 +245,7 @@ export async function run(argv: string[]): Promise<number> {
     // A saved view owns its appearance and layout; explicit CLI switches remain
     // useful for trying a variation without editing the file.
     const display: DisplayOptions = {
-        ...defaultDisplayOptions,
+        ...(drawsStates ? defaultStateDisplayOptions : defaultDisplayOptions),
         ...(saved ? saved.display : {}),
         ...(routingSpecified || !saved ? { routing } : {}),
         ...(taxonomyOnly || !saved ? { taxonomyOnly } : {}),
@@ -240,6 +275,7 @@ export async function run(argv: string[]): Promise<number> {
         })
         : saved ? undefined : await autoLayout(view, sizes, positions, {
             ...layout,
+            font: fontMetrics(display),
             routing: display.routing,
             taxonomyOnly: display.taxonomyOnly,
             partonomyOnly: display.partonomyOnly,

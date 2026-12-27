@@ -170,6 +170,20 @@ export const defaultDisplayOptions: DisplayOptions = {
 };
 
 /**
+ * How a state diagram starts. A link is one pair of individuals, so it has no
+ * cardinality, and nothing about whether its ends can change; the role an end
+ * plays and the stereotype are its relation's, and said again on every link
+ * of it they outnumber the names of the individuals.
+ */
+export const defaultStateDisplayOptions: DisplayOptions = {
+    ...defaultDisplayOptions,
+    showCardinalities: false,
+    showEndDecorations: false,
+    showRelationStereotypes: false,
+    showRoleNames: false
+};
+
+/**
  * The packages a view is drawn from, given what the workspace holds and what
  * the opened file declares.
  *

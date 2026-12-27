@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import type { ViewModel } from 'tonto-view';
-import { defaultContentOptions, defaultDisplayOptions, defaultLayoutOptions } from 'tonto-view';
+import { defaultContentOptions, defaultDisplayOptions, defaultLayoutOptions, defaultStateDisplayOptions } from 'tonto-view';
 import { PANEL_BODY } from '../src/webview/skeleton.js';
 
 const messages: unknown[] = [];
@@ -506,6 +506,57 @@ describe('the webview and its host protocol', () => {
      * The commands are in the palette, which is not where somebody looking at
      * a diagram looks for another arrangement of it.
      */
+    test('offers the states of a file, and only the options a state has', () => {
+        const choice = document.getElementById('state') as HTMLSelectElement;
+        const hide = document.getElementById('hide')!;
+        const individual = {
+            id: 'Monday/Ana', kind: 'individual', name: 'Ana', classifiers: [{ name: 'Person' }],
+            color: '#eee', isExternal: false, attributes: []
+        };
+        const send = (only?: string) => window.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'model',
+            view: {
+                kind: 'states', gensets: [], edges: [], nodes: [individual],
+                groups: [{ id: 'state:Monday', kind: 'state', name: 'Monday', verdict: 'fails', isExternal: false, nodes: ['Monday/Ana'] }]
+            },
+            positions: { 'Monday/Ana': { x: 0, y: 0, width: 160, height: 40 } },
+            routes: {}, display: defaultStateDisplayOptions, content: defaultContentOptions, layout: defaultLayoutOptions,
+            packages: [], filters: [], hasMultipleViews: false,
+            states: {
+                all: [{ id: 'state:Monday', name: 'Monday', verdict: 'fails' }, { id: 'state:Late', name: 'Late', verdict: 'satisfies' }],
+                ...(only ? { only } : {}), showComputed: false, showDifferences: true
+            }
+        } }));
+        send();
+        expect(choice.hidden).toBe(false);
+        expect([...choice.options].map(one => one.textContent)).toEqual(['All 2 states', 'Monday (fails)', 'Late (satisfies)']);
+        expect(hide.hidden).toBe(true);
+        expect(document.getElementById('views')!.hidden).toBe(true);
+
+        messages.length = 0;
+        choice.value = 'state:Late';
+        choice.dispatchEvent(new Event('change'));
+        choice.value = '';
+        choice.dispatchEvent(new Event('change'));
+        expect(messages).toEqual([
+            { type: 'states', states: { only: 'state:Late' } }, { type: 'states', states: { only: null } }
+        ]);
+        send('state:Late');
+        expect(choice.value).toBe('state:Late');
+
+        document.getElementById('optionsButton')!.click();
+        const labels = [...document.querySelectorAll('#options .row span')].map(one => one.textContent);
+        expect(labels).toContain('Links that follow from definitions');
+        expect(labels).not.toContain('Cardinalities');
+        expect(labels).not.toContain('Taxonomy only');
+        document.getElementById('optionsButton')!.click();
+
+        // Back to classes, which have no states to choose from.
+        sendModel();
+        expect(choice.hidden).toBe(true);
+        expect(hide.hidden).toBe(false);
+    });
+
     test('asks the host for another view from the toolbar', () => {
         sendModel();
 

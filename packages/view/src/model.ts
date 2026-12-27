@@ -19,8 +19,32 @@ export interface SourceLocation {
 /**
  * `package` is a package diagram's card: a member package of an ontology, or
  * an ontology the manifest imports, drawn as the package it is to its importer.
+ *
+ * `individual` and `note` belong to a state diagram. A note is what stands in
+ * the frame of a state with nothing in it to draw, which would otherwise have
+ * no frame, and so no verdict, on the page.
  */
-export type NodeKind = 'class' | 'datatype' | 'enumeration' | 'unresolved' | 'package';
+export type NodeKind = 'class' | 'datatype' | 'enumeration' | 'unresolved' | 'package' | 'individual' | 'note';
+
+/**
+ * How a state came out, as the language decides it.
+ *
+ * `counterexample` is a state that violates as expected without breaking
+ * anything: what it refutes is a conjecture, so the state itself is valid.
+ */
+export type StateVerdict = 'satisfies' | 'fails' | 'violates-as-expected' | 'counterexample' | 'unchecked';
+
+/** What a state gives to an attribute, or to an end that holds a value. */
+export interface ViewValue {
+    name: string;
+    /** Each as an author would write it. */
+    values: string[];
+    /** It follows from a definition, and no fact says it. */
+    isComputed?: true;
+}
+
+/** A state's difference from the one it is `like`. */
+export type StateChange = 'added' | 'removed';
 
 /** One attribute line inside a node's compartment. */
 export interface ViewAttribute {
@@ -111,6 +135,16 @@ export interface ViewNode {
     hasPackages?: boolean;
     documentation?: string;
     source?: SourceLocation;
+    /**
+     * What it is an instance of, written after its name as UML writes an
+     * instance: `Ana : Person, /Borrower`.
+     */
+    classifiers?: Array<{ name: string; isDefined?: true }>;
+    /** An individual's values, or those a type has as an instance itself. */
+    values?: ViewValue[];
+    /** The findings that concern it: whether they were expected, and what they say. */
+    concern?: { isExpected: boolean; messages: string[] };
+    change?: StateChange;
 }
 
 /** One end of a relation, as the notation writes it. */
@@ -175,6 +209,8 @@ export interface ViewRelation {
     derivedFrom?: string[];
     documentation?: string;
     source_?: SourceLocation;
+    /** For a link, its difference from the state its own is `like`. */
+    change?: StateChange;
 }
 
 /** `type PersonType (instanceOf Person)` -- the MLT layer. */
@@ -240,8 +276,18 @@ export interface ViewGroup {
      * inside, drawn as the UML package that holds them. It is what the
      * diagram is of rather than a grouping laid over it, so it is drawn
      * whether or not package boxes are.
+     *
+     * `state` in a state diagram: one situation, and everything in it. The
+     * same individual in two of them is drawn in each.
      */
-    kind?: 'ontology';
+    kind?: 'ontology' | 'state';
+    /** Of a state: how it came out, and what was found, the first of which is written under its name. */
+    verdict?: StateVerdict;
+    findings?: string[];
+    /** The state this one is `like`, by group id, when it is in the view. */
+    base?: string;
+    documentation?: string;
+    source?: SourceLocation;
     /** Workspace overview: this frame can be collapsed to its ontology card. */
     expandable?: boolean;
 }
@@ -249,9 +295,10 @@ export interface ViewGroup {
 export interface ViewModel {
     /**
      * `packages` for an ontology or workspace package diagram: packages and
-     * their import dependencies. Absent for a class diagram.
+     * their import dependencies. `states` for a diagram of individuals and
+     * their links. Absent for a class diagram.
      */
-    kind?: 'packages';
+    kind?: 'packages' | 'states';
     /** The package the view is centred on, when it is centred on one. */
     focus?: string;
     groups: ViewGroup[];

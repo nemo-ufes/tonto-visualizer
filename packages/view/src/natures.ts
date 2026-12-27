@@ -24,7 +24,12 @@ export function colorOf(classDeclaration: ClassDeclaration): string {
     if (!effective || effective.natures.length === 0) {
         return COLORS.GREY;
     }
-    const tone = isUltimateSortal(classDeclaration.stereotype) ? fullTone : lightTone;
-    const colors = new Set(effective.natures.map(nature => tone[nature] ?? COLORS.GREY));
+    return colorOfNatures(effective.natures, isUltimateSortal(classDeclaration.stereotype));
+}
+
+/** The one colour these natures share, in the full tone or the light one, or grey. */
+export function colorOfNatures(natures: readonly string[], isFull: boolean): string {
+    const tone = isFull ? fullTone : lightTone;
+    const colors = new Set(natures.map(nature => tone[nature] ?? COLORS.GREY));
     return colors.size === 1 ? [...colors][0]! : COLORS.GREY;
 }

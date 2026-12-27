@@ -44,6 +44,9 @@ export {
     isRelation
 } from 'tonto-language/core';
 
+// Types only, so nothing of the entry that reads folders is loaded for them.
+export type { StateContents, StateFinding, StatePlace } from 'tonto-language';
+
 export { getRelationSource, isParthood, wholeEndOf } from 'tonto-language/core';
 
 export { getEffectiveNatures, isUltimateSortal } from 'tonto-language/core';

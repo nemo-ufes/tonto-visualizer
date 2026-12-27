@@ -1,3 +1,4 @@
+export * from './frames.js';
 export * from './geometry.js';
 export * from './measure.js';
 export * from './place.js';
@@ -5,4 +6,5 @@ export * from './route.js';
 export * from './render.js';
 export * from './theme.js';
 export { autoLayout } from './autolayout.js';
+export { placeStates } from './state-layout.js';
 export type { AutoLayoutRequest, AutoLayoutResult } from './autolayout.js';

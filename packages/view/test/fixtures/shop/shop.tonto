@@ -1,0 +1,21 @@
+ontology shop axioms shop
+
+/// Somebody who can borrow.
+kind Person {
+    birthYear: number
+}
+kind Bicycle {
+    serial: string
+}
+kind Wheel
+@componenthood relation Bicycle [0..1] <>-- hasWheel -- [0..2] (wheels) Wheel
+
+relator Loan {
+    lentOn: date
+    dueOn: date
+    @mediation (loans) [1..*] -- [1] (const borrower) Borrower
+    @mediation (loans) [*] -- [1] (const bike) Bicycle
+}
+@material relation Borrower (borrowers) [*] -- borrows -- [1..*] (bikes) Bicycle
+    derivedFrom Loan
+role Borrower specializes Person

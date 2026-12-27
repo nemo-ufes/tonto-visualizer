@@ -3,6 +3,7 @@ import { DiagramPanel } from './diagram-panel.js';
 import type { ViewMove } from './rename.js';
 import { viewRenamesFor } from './rename.js';
 import { Readings } from './readings.js';
+import { isStates, StatePanel } from './state-panel.js';
 
 export function activate(context: vscode.ExtensionContext): void {
     // A window with no folder has no workspace storage; its models' readings
@@ -48,6 +49,16 @@ export function activate(context: vscode.ExtensionContext): void {
             }
             await DiagramPanel.open(context.extensionUri, document);
         }),
+        vscode.commands.registerCommand('tonto.viz.openStates', async (resource?: vscode.Uri) => {
+            const document = resource
+                ? await vscode.workspace.openTextDocument(resource)
+                : vscode.window.activeTextEditor?.document;
+            if (!document || !isStates(document)) {
+                vscode.window.showErrorMessage('Open a .state file to draw its states.');
+                return;
+            }
+            await StatePanel.open(context.extensionUri, document);
+        }),
         vscode.commands.registerCommand('tonto.viz.openWorkspace', async () => {
             const folders = vscode.workspace.workspaceFolders;
             if (!folders?.length) {
@@ -57,13 +68,14 @@ export function activate(context: vscode.ExtensionContext): void {
             await DiagramPanel.openWorkspace(context.extensionUri, folders);
         }),
         vscode.commands.registerCommand('tonto.viz.autoLayout', async () => {
-            await DiagramPanel.current?.autoLayoutSelectedOrAll();
+            const states = statePanelInUse();
+            await (states ? states.arrangeSelectedOrAll() : DiagramPanel.current?.autoLayoutSelectedOrAll());
         }),
         vscode.commands.registerCommand('tonto.viz.exportSvg', async () => {
-            await DiagramPanel.current?.exportDiagram('svg');
+            await (statePanelInUse() ?? DiagramPanel.current)?.exportDiagram('svg');
         }),
         vscode.commands.registerCommand('tonto.viz.exportPng', async () => {
-            await DiagramPanel.current?.exportDiagram('png');
+            await (statePanelInUse() ?? DiagramPanel.current)?.exportDiagram('png');
         }),
         vscode.commands.registerCommand('tonto.viz.openView', async () => {
             if (!DiagramPanel.current) {
@@ -90,12 +102,18 @@ export function activate(context: vscode.ExtensionContext): void {
         // keystroke while it has focus, and the palette is where a modeller
         // looks when it does not.
         vscode.commands.registerCommand('tonto.viz.undo', async () => {
-            await DiagramPanel.current?.stepBack(true);
+            await (statePanelInUse() ?? DiagramPanel.current)?.stepBack(true);
         }),
         vscode.commands.registerCommand('tonto.viz.redo', async () => {
-            await DiagramPanel.current?.stepBack(false);
+            await (statePanelInUse() ?? DiagramPanel.current)?.stepBack(false);
         })
     );
+}
+
+/** The state diagram, when the palette's commands mean it: it has the focus, or is the only one open. */
+function statePanelInUse(): StatePanel | undefined {
+    const states = StatePanel.current;
+    return states && (states.isActive || !DiagramPanel.current) ? states : undefined;
 }
 
 export async function deactivate(): Promise<void> {

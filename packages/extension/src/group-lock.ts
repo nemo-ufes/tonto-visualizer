@@ -14,7 +14,6 @@
 
 import * as vscode from 'vscode';
 
-const DIAGRAM_VIEW_TYPE = 'tontoDiagram';
 /** How long to wait for VS Code to report the panel's tab, or its focus. */
 const SETTLE_TIMEOUT = 1000;
 /** VS Code names a focus command for the first eight groups only. */
@@ -23,7 +22,7 @@ const FOCUS_GROUP_COMMANDS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Si
 
 export async function lockDiagramGroup(panel: vscode.WebviewPanel): Promise<void> {
     try {
-        const group = await settled(() => groupOfDiagram(), [
+        const group = await settled(() => groupOf(panel), [
             vscode.window.tabGroups.onDidChangeTabs, vscode.window.tabGroups.onDidChangeTabGroups
         ]);
         // VS Code's own auto-lock rule: lock a group the diagram opened alone,
@@ -38,7 +37,7 @@ export async function lockDiagramGroup(panel: vscode.WebviewPanel): Promise<void
         // group the modeller was typing in.
         if (!group.isActive) {
             panel.reveal(group.viewColumn, false);
-            const focused = await settled(() => groupOfDiagram()?.isActive || undefined, [
+            const focused = await settled(() => groupOf(panel)?.isActive || undefined, [
                 vscode.window.tabGroups.onDidChangeTabGroups, vscode.window.tabGroups.onDidChangeTabs,
                 panel.onDidChangeViewState
             ]);
@@ -57,9 +56,9 @@ export async function lockDiagramGroup(panel: vscode.WebviewPanel): Promise<void
     }
 }
 
-function groupOfDiagram(): vscode.TabGroup | undefined {
+function groupOf(panel: vscode.WebviewPanel): vscode.TabGroup | undefined {
     return vscode.window.tabGroups.all.find(group => group.tabs.some(tab =>
-        tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith(DIAGRAM_VIEW_TYPE)));
+        tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith(panel.viewType)));
 }
 
 /** `read()` once it has a value, re-read on each event, or `undefined` after the timeout. */

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { PANEL_BODY } from '../src/webview/skeleton.js';
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, '../media/canvas.css'), 'utf8');
-const panel = readFileSync(resolve(import.meta.dirname, '../src/diagram-panel.ts'), 'utf8');
+const panel = readFileSync(resolve(import.meta.dirname, '../src/panel-page.ts'), 'utf8');
 
 describe('the panel chrome', () => {
 

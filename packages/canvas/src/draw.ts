@@ -6,6 +6,7 @@
  * compiled Java into a panel that only ever draws.
  */
 
+export * from './frames.js';
 export * from './geometry.js';
 export * from './handles.js';
 export * from './measure.js';

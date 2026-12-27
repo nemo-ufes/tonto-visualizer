@@ -21,7 +21,9 @@ npx tonto-view path/to/model.tonto
 Without `--svg`, the command prints the visualizer's JSON view model. Pass a
 directory to load the models in a workspace, or a `.tonto` file to inspect its
 diagram. Ontology manifests with a `bundles` clause are rendered as package
-diagrams.
+diagrams. A `.state` file is rendered as its individuals and links, each state
+in a frame that says how it came out; `--state <name>` draws one of them, and
+`--computed` adds the links that follow from definitions.
 
 Use `tonto-view --help` for package filters, display modes, routing options and
 saved `.tontoview` arrangements. Check the installed package version with

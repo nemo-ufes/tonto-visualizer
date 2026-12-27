@@ -26,6 +26,9 @@ Working end to end.
   elements where the modeller put them.
 - Ontology manifests with a `bundles` clause appear as UML package diagrams.
   Double-click a package to open its class diagram.
+- States in a `.state` file appear as individuals and their links, each state in
+  a frame that says whether it satisfies the axioms, fails, or violates them as
+  expected.
 - `packages/cli` — `tonto-view <file-or-directory> [--svg]`.
 - `packages/extension` — redraws as you type, keeps the last valid diagram when
   the model has errors, and supports navigation, filters, manual arrangement,

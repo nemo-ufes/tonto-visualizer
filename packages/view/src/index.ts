@@ -11,3 +11,5 @@ export { colorOf } from './natures.js';
 export { derive, filterDerivedMaterial, packageName, PackageNames } from './derive.js';
 export * from './outline.js';
 export type { DeriveInput, StatedAxioms } from './derive.js';
+export { deriveStates, keepingReadable, stateAlone, stateKeys } from './states.js';
+export type { DeriveStatesInput, StateOptions } from './states.js';

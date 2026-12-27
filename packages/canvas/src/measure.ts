@@ -121,6 +121,11 @@ export function textWidth(
     return units * size * (bold ? BOLD_ADVANCE : ADVANCE) * FONT_WIDTHS[family];
 }
 
+/** How wide an individual's values may make its card before they go on to another line. */
+const VALUE_WRAP = 220;
+/** Values are mostly digits, which are wider than the letters `ADVANCE` is the average of. */
+const VALUE_ALLOWANCE = 1.08;
+
 export const NODE = {
     minWidth: 108,
     padding: 8,
@@ -193,6 +198,12 @@ export function attributeLines(node: ViewNode, options: DisplayOptions): string[
     }
     if (node.kind === 'enumeration') {
         return node.literals ?? [];
+    }
+    if (node.values) {
+        // UML writes a slot as `name = value`, and an individual has the
+        // value and not the type: that is on the class.
+        return node.values.map(one =>
+            `${definedName(one.name, one.isComputed ? { isDefined: true } : {})} = ${one.values.join(', ')}`);
     }
     return node.attributes.map(attribute => {
         const flags = [
@@ -267,6 +278,10 @@ export function stereotypeLabel(node: ViewNode): string | undefined {
 }
 
 export function nodeLabel(node: ViewNode, options: DisplayOptions): string {
+    if (node.classifiers?.length) {
+        // An unnamed individual is `: Loan`, as UML writes it.
+        return `${node.name} : ${node.classifiers.map(one => definedName(one.name, one)).join(', ')}`.trim();
+    }
     return definedName(options.qualifyNames && node.package ? `${node.package}::${node.name}` : node.name, node);
 }
 
@@ -295,13 +310,16 @@ export function sizeOf(node: ViewNode, options: DisplayOptions): Size {
             + NODE.headerGap * 4;
         return { width: round(width), height: round(height) };
     }
-    const lines = wrappedAttributeLines(node, options, font.attributeWrapWidth);
+    // A value can be a sentence, where a type is a word.
+    const lines = wrappedAttributeLines(node, options,
+        node.values ? Math.min(font.attributeWrapWidth, VALUE_WRAP * font.scale) : font.attributeWrapWidth);
     const width = Math.max(
         font.cardMinWidth,
         textWidth(label, font.name, true, font.kind) + font.cardPadding * 2,
         stereotype ? textWidth(stereotype, font.stereotype, false, font.kind) + font.cardPadding * 2 : 0,
         taggedValue ? textWidth(taggedValue, font.attribute, false, font.kind) + font.cardPadding * 2 : 0,
-        ...lines.map(line => textWidth(line, font.attribute, false, font.kind) + font.cardPadding * 2)
+        ...lines.map(line => textWidth(line, font.attribute, false, font.kind) * (node.values ? VALUE_ALLOWANCE : 1)
+            + font.cardPadding * 2)
     );
     const header = (stereotype ? NODE.stereotypeHeight * font.scale : 0)
         + NODE.nameHeight * font.scale

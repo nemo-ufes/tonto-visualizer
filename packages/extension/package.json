@@ -55,6 +55,12 @@
                 "icon": "$(symbol-structure)"
             },
             {
+                "command": "tonto.viz.openStates",
+                "title": "Open State Diagram",
+                "category": "Tonto",
+                "icon": "$(symbol-structure)"
+            },
+            {
                 "command": "tonto.viz.openWorkspace",
                 "title": "Open Workspace Diagram",
                 "category": "Tonto",
@@ -112,12 +118,16 @@
                     "when": "editorLangId == 'tonto'"
                 },
                 {
+                    "command": "tonto.viz.openStates",
+                    "when": "resourceExtname == '.state'"
+                },
+                {
                     "command": "tonto.viz.autoLayout",
-                    "when": "tontoVizOpen"
+                    "when": "tontoVizOpen || tontoVizStatesOpen"
                 },
                 {
                     "command": "tonto.viz.exportSvg",
-                    "when": "tontoVizOpen"
+                    "when": "tontoVizOpen || tontoVizStatesOpen"
                 },
                 {
                     "command": "tonto.viz.openView",
@@ -137,12 +147,22 @@
                     "command": "tonto.viz.open",
                     "when": "editorLangId == 'tonto'",
                     "group": "navigation"
+                },
+                {
+                    "command": "tonto.viz.openStates",
+                    "when": "resourceExtname == '.state'",
+                    "group": "navigation"
                 }
             ],
             "explorer/context": [
                 {
                     "command": "tonto.viz.open",
                     "when": "resourceExtname == '.tonto'",
+                    "group": "navigation"
+                },
+                {
+                    "command": "tonto.viz.openStates",
+                    "when": "resourceExtname == '.state'",
                     "group": "navigation"
                 }
             ]

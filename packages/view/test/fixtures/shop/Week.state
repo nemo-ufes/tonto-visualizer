@@ -1,0 +1,25 @@
+/// One loan, as the shop wrote it down.
+state Monday of shop {
+    individual Ana: Person { birthYear = 1990 }
+    individual Bo: Person { birthYear = 1985 }
+    individual Blue: Bicycle { serial = "A37" }
+    individual Red: Bicycle { serial = "A38" }
+    individual front, rear: Wheel
+    Blue.wheels = {front, rear}
+    individual L1: Loan { borrower = Ana, bike = Blue, lentOn = date "2026-05-04", dueOn = date "2026-05-11" }
+    expect: Ana.bikes = Blue
+}
+
+state Late like Monday {
+    // Written down with the dates of another week.
+    individual L2: Loan { borrower = Bo, bike = Red, lentOn = date "2026-05-05", dueOn = date "2026-05-01" }
+    without rear
+    expect violation of dueLater
+}
+
+state Two like Monday {
+    individual L3: Loan { borrower = Ana, bike = Red, lentOn = date "2026-05-05", dueOn = date "2026-05-12" }
+    expect violation of oneEach
+}
+
+state Empty of shop { }

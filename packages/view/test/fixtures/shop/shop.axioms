@@ -1,0 +1,11 @@
+axioms rentals of shop
+
+context Borrower {
+    definition: bikes = loans.bike
+}
+
+context Loan {
+    invariant dueLater: dueOn > lentOn
+}
+
+conjecture oneEach: all b: Borrower | #b.bikes <= 1

@@ -15,10 +15,10 @@ import { resolve, sep } from 'node:path';
 import type { AstNode, LangiumDocument } from 'langium';
 import { AstUtils, DocumentState, URI } from 'langium';
 import { NodeFileSystem } from 'langium/node';
-import type { Import, Package } from 'tonto-language';
-import { createTontoServices, isClassDeclaration, isModel, isOntologyBody } from 'tonto-language';
+import type { Import, Package, StateContents, StatePlace } from 'tonto-language';
+import { createTontoServices, isClassDeclaration, isModel, isOntologyBody, isRelation } from 'tonto-language';
 import type { StatedAxioms } from './derive.js';
-import type { Model } from './language.js';
+import type { Model, Relation } from './language.js';
 import type { SourceLocation, ViewInvariant } from './model.js';
 import type { OntologyOutline, OutlineImport, OutlinePackage, WorkspaceOntology } from './outline.js';
 
@@ -32,6 +32,8 @@ import { bundleTargets, publicationWorkspace } from '../../../vendor/tonto/packa
 // its context, its imports and the ends of relations.
 // eslint-disable-next-line no-restricted-imports
 import { declarationOf, key, readingOf } from '../../../vendor/tonto/packages/language/out/lsp/standalone-names.js';
+// eslint-disable-next-line no-restricted-imports
+import { stateContents } from '../../../vendor/tonto/packages/language/out/state-contents.js';
 // eslint-disable-next-line no-restricted-imports
 import { statementOf } from '../../../vendor/tonto/packages/language/out/lsp/stated-axioms.js';
 // eslint-disable-next-line no-restricted-imports
@@ -422,11 +424,48 @@ export class ViewSession {
             ? stated.get(key(declarationOf(AstUtils.getDocument(node), node))) : undefined;
     }
 
+    /**
+     * The states of a `.state` file, evaluated, from its text as it reads now.
+     *
+     * Read after `models()`, whose build is what decided ownership. A budget
+     * is for a caller somebody is waiting on: a state it runs out on comes
+     * back unchecked, with the facts it states.
+     */
+    async states(
+        uri: string, text: string, budget?: { milliseconds?: number; canceled?: () => boolean }
+    ): Promise<StateContents[]> {
+        await this.open();
+        const document = { source: URI.parse(uri).toString(), text };
+        return this.services.shared.workspace.WorkspaceLock.read(() =>
+            stateContents(this.services.shared, document, { unsaved: this.dirtyAxioms, ...(budget ? { budget } : {}) }));
+    }
+
+    /**
+     * The declaration of a relation by the place a link names it by. Every
+     * document is searched, since a link can be of an imported ontology's.
+     */
+    relations(): (place: StatePlace) => Relation | undefined {
+        const found = new Map<string, Relation>();
+        for (const document of this.services.shared.workspace.LangiumDocuments.all) {
+            for (const node of AstUtils.streamAst(document.parseResult.value)) {
+                if (isRelation(node) && node.$cstNode) {
+                    found.set(key(declarationOf(document, node)), node);
+                }
+            }
+        }
+        return place => found.get(key(place));
+    }
+
     private documentOf(uri: string): LangiumDocument | undefined {
         const parsed = URI.parse(uri);
         const documents = this.services.shared.workspace.LangiumDocuments;
         return documents.hasDocument(parsed) ? documents.getDocument(parsed) : undefined;
     }
+}
+
+/** Whether a file describes states, which are drawn as a diagram of individuals. */
+export function isStateDocument(uri: string): boolean {
+    return uri.endsWith('.state');
 }
 
 /** Whether a file holds axioms, which a session reads beside the model and not as part of it. */

@@ -7,7 +7,7 @@
  * rather than by re-rendering the diagram on every pointer move.
  */
 
-import type { EdgeRoute, ViewEdge, ViewModel, ViewNode, ViewRelation, ViewRelationEnd } from 'tonto-view';
+import type { EdgeRoute, ViewEdge, ViewGroup, ViewModel, ViewNode, ViewRelation, ViewRelationEnd } from 'tonto-view';
 import type { DisplayOptions, LayoutOptions } from 'tonto-view';
 import { inversePairs } from 'tonto-view/inverses';
 import { natureLegend } from 'tonto-view/palette';
@@ -17,12 +17,13 @@ import {
     segmentsProperlyCross, sideOf
 } from './geometry.js';
 import {
-    definedName, fontMetrics, multiplicityLabel, NODE, nodeLabel, PACKAGE_TAB, packageLocationLine, packageTabWidth,
+    definedName, FONT, fontMetrics, multiplicityLabel, NODE, nodeLabel, PACKAGE_TAB, packageLocationLine, packageTabWidth,
     stereotypeLabel, taggedValueLabel, textWidth, wrappedAttributeLines
 } from './measure.js';
 import type { FontMetrics } from './measure.js';
 import type { Positions } from './place.js';
 import type { TreeStem } from './ports.js';
+import { drawStateFrame, stateFrame, stateHeader, stateStyles } from './frames.js';
 import { partonomyView } from './partonomy.js';
 import { assignPorts, endKey } from './ports.js';
 import { curvedRoute, pathData, roundedRoute, routeEdge } from './route.js';
@@ -219,9 +220,9 @@ function mergedWith(edge: ViewRelation, partner: ViewRelation): ViewRelation {
  * over it.
  */
 function shownView(view: ViewModel, display: DisplayOptions): ViewModel {
-    // A package diagram has no taxonomy or partonomy to rank by, and either
-    // filter would leave it with no lines at all.
-    if (view.kind === 'packages') {
+    // A package diagram has no taxonomy or partonomy to rank by, and neither
+    // has a state; either filter would leave them with no lines at all.
+    if (view.kind) {
         return view;
     }
     if (display.taxonomyOnly) {
@@ -251,8 +252,9 @@ export function render(input: RenderInput): Rendered {
     // An ontology frame is what a package diagram is of, so it is drawn
     // whatever the package boxes are set to -- and an import the manifest
     // declares leaves from it, so it is an end lines are routed to as well.
-    const groups = groupBoxes(view, positions)
-        .filter(group => display.showPackageGroups || group.kind === 'ontology');
+    // A state's says how the state came out, and is as little a preference.
+    const groups = groupBoxes(view, positions, font)
+        .filter(group => display.showPackageGroups || group.kind !== undefined);
     const ends = withFrames(positions, groups);
 
     // Decided before ports are assigned, not only before routing: a tree's
@@ -397,16 +399,19 @@ export function render(input: RenderInput): Rendered {
     // A package box's dashed border is cheap to write across. An ontology
     // frame's is a solid line, and its tab holds a name: a label there was
     // struck through, so the frame's edges and tab are taken like a card.
-    for (const group of groups.filter(one => one.kind === 'ontology')) {
+    // A state's title runs the width of its frame.
+    for (const group of groups.filter(one => one.kind !== undefined)) {
         const { x, y, width, height } = group.rect;
-        const top = y + GROUP_HEADER;
-        const tab = Math.min(width, textWidth(group.name, font.name, true, font.kind) + 16);
-        placer.take({ x, y, width: tab, height: GROUP_HEADER });
+        const header = group.state ? stateHeader(group.state, font) : GROUP_HEADER;
+        const top = y + header;
+        const tab = group.state
+            ? width : Math.min(width, textWidth(group.name, font.name, true, font.kind) + 16);
+        placer.take({ x, y, width: tab, height: header });
         for (const strip of [
             { x, y: top - 3, width, height: 6 },
             { x, y: y + height - 3, width, height: 6 },
-            { x: x - 3, y: top, width: 6, height: height - GROUP_HEADER },
-            { x: x + width - 3, y: top, width: 6, height: height - GROUP_HEADER }
+            { x: x - 3, y: top, width: 6, height: height - header },
+            { x: x + width - 3, y: top, width: 6, height: height - header }
         ]) {
             placer.take(strip);
         }
@@ -599,14 +604,14 @@ text {
 .tv-selected path, path.tv-selected { stroke: ${theme.accent}; stroke-width: 2.2; }
 .tv-unresolved rect { stroke-dasharray: 5 3; }
 .tv-external rect { stroke-dasharray: 2 2; }
-.tv-open-packages { cursor: pointer; }
+${view.kind === 'states' ? stateStyles(theme, font) : ''}.tv-open-packages { cursor: pointer; }
 .tv-open-packages circle { fill: ${theme.surface}; stroke: ${theme.accent}; stroke-width: 1.2; }
 .tv-open-packages path { fill: none; stroke: ${theme.accent}; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
 .tv-open-packages:hover circle { fill: ${theme.accent}; }
 .tv-open-packages:hover path { stroke: ${theme.surface}; }
 </style>
 ${backgroundMarkup}
-${groups.map(group => drawGroup(group, font)).join('')}${edgeMarkup}${derivationMarkup}${treeMarkup}${nodeMarkup}<g class="tv-labels">${labelMarkup}</g>${legendMarkup}</svg>`;
+${groups.map(group => group.state ? drawStateFrame(group.state, group.rect, font, theme) : drawGroup(group, font)).join('')}${edgeMarkup}${derivationMarkup}${treeMarkup}${nodeMarkup}<g class="tv-labels">${labelMarkup}</g>${legendMarkup}</svg>`;
 
     return {
         svg, bounds: { x: origin.x, y: origin.y, width, height }, paths, guides, headCollisions,
@@ -928,6 +933,9 @@ export function drawNode(
     const fill = display.showColors && node.kind !== 'unresolved' ? node.color : theme.surface;
     const classes = ['tv-node',
         node.kind === 'unresolved' ? 'tv-unresolved' : '',
+        node.kind === 'note' ? 'tv-note' : '',
+        node.concern ? (node.concern.isExpected ? 'tv-expected' : 'tv-error') : '',
+        node.change ? `tv-${node.change}` : '',
         node.isExternal ? 'tv-external' : '',
         isSelected ? 'tv-selected' : ''
     ].filter(Boolean).join(' ');
@@ -964,8 +972,30 @@ export function drawNode(
     const hover = hoverText(node);
     const title = hover ? `<title>${escape(hover)}</title>` : '';
     return `<g class="${classes}" data-node="${escape(node.id)}">`
-        + title + `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="3" fill="${fill}"/>`
-        + text + compartment + '</g>';
+        + title + `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="${node.kind === 'individual' ? INDIVIDUAL_RADIUS : 3}" fill="${fill}"/>`
+        + text + compartment + cardMarks(node, rect) + '</g>';
+}
+
+/** Round enough to be told from a class at a glance, and not so round that a line ends short of the corner. */
+const INDIVIDUAL_RADIUS = 10;
+
+/**
+ * What is said about an individual on the corners of its card: that a finding
+ * concerns it, and that the state added it or left it out. Each is a sign as
+ * well as a colour, which not every reader or printer tells apart.
+ */
+function cardMarks(node: ViewNode, rect: Rect): string {
+    const badge = (kind: string, x: number, sign: string) => `<g class="tv-badge tv-badge-${kind}">`
+        + `<circle cx="${x}" cy="${rect.y}" r="7"/><path d="${sign}"/></g>`;
+    const right = rect.x + rect.width - 6;
+    const left = rect.x + 6;
+    const { y } = rect;
+    const concern = !node.concern ? '' : node.concern.isExpected
+        ? badge('expected', right, `M ${right - 3.5} ${y + 3.5} L ${right + 3.5} ${y - 3.5}`)
+        : badge('error', right, `M ${right} ${y - 3.8} V ${y + 0.8} M ${right} ${y + 3.4} V ${y + 3.6}`);
+    const change = !node.change ? '' : badge(node.change, left,
+        `M ${left - 3.5} ${y} H ${left + 3.5}${node.change === 'added' ? ` M ${left} ${y - 3.5} V ${y + 3.5}` : ''}`);
+    return concern + change;
 }
 
 /**
@@ -979,7 +1009,11 @@ export function hoverText(node: ViewNode): string {
         const label = [context ? `in ${context}` : '', name ?? ''].filter(Boolean).join(', ');
         return `• ${label ? `${label}: ` : ''}${formula}`;
     });
+    const changed = node.change === 'added' ? 'Added by this state.'
+        : node.change === 'removed' ? 'Not in this state, and in the one it is like.' : '';
     return [
+        ...node.concern?.messages ?? [],
+        changed,
         node.documentation ?? '',
         invariants.length > 0 ? ['Invariants', ...invariants].join('\n') : ''
     ].filter(Boolean).join('\n\n');
@@ -1043,7 +1077,8 @@ function drawEdge(
 ): string {
     const dashed = edge.kind === 'instantiation' || edge.kind === 'dependency';
     const path = `<path d="${data}"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`;
-    const classes = `tv-edge${isSelected ? ' tv-selected' : ''}`;
+    const change = edge.kind === 'relation' && edge.change ? ` tv-${edge.change}` : '';
+    const classes = `tv-edge${change}${isSelected ? ' tv-selected' : ''}`;
     const title = edge.kind === 'relation' && edge.documentation
         ? `<title>${escape(edge.documentation)}</title>`
         : '';
@@ -2743,11 +2778,13 @@ export interface GroupBox {
     id: string;
     name: string;
     rect: Rect;
-    kind?: 'ontology';
+    kind?: ViewGroup['kind'];
     expandable?: boolean;
+    /** The state a frame is of, with what its title says. */
+    state?: ViewGroup;
 }
 
-export function groupBoxes(view: ViewModel, positions: Positions): GroupBox[] {
+export function groupBoxes(view: ViewModel, positions: Positions, font: FontMetrics = FONT): GroupBox[] {
     return view.groups
         .map(group => {
             const members = new Set(group.nodes);
@@ -2758,6 +2795,11 @@ export function groupBoxes(view: ViewModel, positions: Positions): GroupBox[] {
                 return undefined;
             }
             const bounds = boundsOf(rects);
+            // Drawn even with another state's individuals over it: a frame
+            // that vanished as one was dragged would take the verdict along.
+            if (group.kind === 'state') {
+                return { id: group.id, name: group.name, kind: group.kind, state: group, rect: stateFrame(group, bounds, font) };
+            }
             const rect = {
                 x: bounds.x - GROUP_PADDING,
                 y: bounds.y - GROUP_PADDING - GROUP_HEADER,
@@ -2776,7 +2818,7 @@ export function groupBoxes(view: ViewModel, positions: Positions): GroupBox[] {
                     ...(group.expandable ? { expandable: true } : {})
                 };
         })
-        .filter((group): group is GroupBox => group !== undefined);
+        .filter((group): group is NonNullable<typeof group> => group !== undefined);
 }
 
 /**

@@ -471,6 +471,32 @@ The initial plan is complete. Subsequent product work is listed in
 moving neighboring labels; ordering labels first addressed most of the
 overlap seen in the examples.
 
+### States
+
+A `.state` file is drawn in a panel of its own (`state-panel.ts`), because a
+state is read against the classes it instantiates and both have to be on
+screen. It is the same `ViewModel` with `kind: 'states'`, so the router, the
+label placer and the webview are the class diagram's.
+
+- **The language evaluates.** `ViewSession.states` calls its `stateContents`
+  and `states.ts` decides only what is drawn and what it is called. A link names
+  its relation by the place it is declared, and ends, stereotype and diamond are
+  read from that declaration.
+- **Ids carry the state.** Ana is drawn once in each state that has her, as
+  `Monday/Ana`; the language gives her the same id in a state and the one it is
+  `like`, which is how the two are compared and arranged alike.
+- **A verdict is a sign, a word and an outline.** Fills already mean natures. A
+  refuted conjecture is worded apart from a broken axiom, since the state that
+  refutes one is valid, and an unchecked state has a dashed grey frame so that it
+  is not taken for a failure.
+- **Each state is laid out alone**, and the frames are set in rows. One graph for
+  the file would interleave them. More than five relators over the same
+  individuals are put on two sides of them: in one row they were several times as
+  wide as a panel.
+- **Nothing is saved.** States are edited to be checked, and their unnamed
+  individuals have no name to save a position under. Positions last as long as
+  the panel is open.
+
 ## 12. Risks
 
 - **Layout quality.** A layered algorithm can produce crowded diagrams for dense

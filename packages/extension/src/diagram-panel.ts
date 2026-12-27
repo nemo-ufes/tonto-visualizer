@@ -12,10 +12,11 @@ import {
     contentAfter, derive, derivePackages, deriveWorkspacePackages, emptyViewFile, expandInverseIds, filterDerivedMaterial,
     idsAtSource, nodesInSelection, PackageNames, packagesInScope, reconcile, renamedId, renamesBetween
 } from 'tonto-view';
-import { isAxiomDocument, ViewSession } from 'tonto-view/session';
+import { ViewSession } from 'tonto-view/session';
 import type { ViewMove } from './rename.js';
 import { autoLayout } from 'tonto-canvas';
 import { darkTheme, drawnSizes, lightTheme, movedTo, placeNewNodes, render, sizeOf } from 'tonto-canvas/draw';
+import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, updateMode } from './editor.js';
 import { filterItemsOf, filterView } from './filters.js';
 import { lockDiagramGroup } from './group-lock.js';
 import { isWithinFolder } from './paths.js';
@@ -25,7 +26,8 @@ import {
     createViewFile, diagramOfView, labelOfView, modelClaimingView, ViewStore, viewChoicesFor, viewFileExists,
     viewNameFor, viewNameOf, viewToShow, viewUriFor
 } from './view-store.js';
-import { PANEL_BODY } from './webview/skeleton.js';
+import { panelPage } from './panel-page.js';
+import { Rasters } from './rasters.js';
 import { ViewRenames } from './view-renames.js';
 import type { Readings } from './readings.js';
 
@@ -182,16 +184,10 @@ export class DiagramPanel {
     private disposal: Promise<void> | undefined;
     /** The last message built, so a panel that becomes ready late still gets it. */
     private last: ToPanel | undefined;
-    /** Rasterising is a round trip to the panel, so each one is answered by id. */
-    private rasterRequest = 0;
-    private readonly rasters = new Map<number, {
-        resolve: (bytes: Uint8Array) => void;
-        reject: (error: Error) => void;
-        timer: NodeJS.Timeout;
-    }>();
+    private readonly rasters = new Rasters(message => this.post(message));
 
-    private constructor(private readonly panel: vscode.WebviewPanel, private readonly extensionUri: vscode.Uri) {
-        panel.webview.html = this.html();
+    private constructor(private readonly panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
+        panel.webview.html = panelPage(panel.webview, extensionUri, ASSET_VERSION, 'Tonto diagram');
         panel.onDidDispose(() => void this.dispose(), undefined, this.disposables);
         panel.webview.onDidReceiveMessage(
             (message: FromPanel) => void this.receive(message), undefined, this.disposables);
@@ -739,26 +735,10 @@ export class DiagramPanel {
         await this.exportDiagram('svg');
     }
 
-    /**
-     * Asks the panel to draw the SVG as pixels, since only a browser can.
-     *
-     * Twice the size, because a diagram exported to be looked at is read on a
-     * screen that is usually denser than the one it was drawn on, and a class
-     * name at one pixel per point is soft on every one of them.
-     */
     private rasterise(svg: string): Promise<Uint8Array> {
-        if (!this.ready) {
-            return Promise.reject(new Error('the diagram panel is not open'));
-        }
-        const id = ++this.rasterRequest;
-        return new Promise<Uint8Array>((resolve, reject) => {
-            const timer = setTimeout(() => {
-                this.rasters.delete(id);
-                reject(new Error('the panel did not answer in time'));
-            }, 20000);
-            this.rasters.set(id, { resolve, reject, timer });
-            this.post({ type: 'rasterise', id, svg, scale: 2 });
-        });
+        return this.ready
+            ? this.rasters.request(svg)
+            : Promise.reject(new Error('the diagram panel is not open'));
     }
 
     private schedule(): void {
@@ -1387,19 +1367,9 @@ export class DiagramPanel {
             case 'export':
                 await this.exportDiagram(message.format);
                 return;
-            case 'raster': {
-                const waiting = this.rasters.get(message.id);
-                if (waiting) {
-                    this.rasters.delete(message.id);
-                    clearTimeout(waiting.timer);
-                    if (message.data) {
-                        waiting.resolve(Buffer.from(message.data, 'base64'));
-                    } else {
-                        waiting.reject(new Error(message.error ?? 'the panel could not draw it'));
-                    }
-                }
+            case 'raster':
+                this.rasters.answer(message);
                 return;
-            }
             case 'selected':
                 this.selected = new Set(message.ids);
                 return;
@@ -1474,29 +1444,6 @@ export class DiagramPanel {
         this.post({ type: 'select', ids });
     }
 
-    private html(): string {
-        const webview = this.panel.webview;
-        const script = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'out', 'webview.js'))
-            .with({ query: `v=${ASSET_VERSION}` });
-        const style = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'canvas.css'))
-            .with({ query: `v=${ASSET_VERSION}` });
-        const nonce = nonceOf();
-        return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; worker-src blob:;">
-<link href="${style}" rel="stylesheet">
-<title>Tonto diagram</title>
-</head>
-<body>
-${PANEL_BODY}
-<script nonce="${nonce}" src="${script}"></script>
-</body>
-</html>`;
-    }
-
     dispose(): Promise<void> {
         this.disposal ??= this.disposeNow();
         return this.disposal;
@@ -1543,38 +1490,8 @@ function viewDirectoriesOf(models: readonly Model[]): vscode.Uri[] {
     return [...directories.values()];
 }
 
-function updateMode(): string {
-    return vscode.workspace.getConfiguration('tonto.viz').get<string>('update') ?? 'onType';
-}
-
-function followsEditor(): boolean {
-    return vscode.workspace.getConfiguration('tonto.viz').get<boolean>('followActiveEditor') ?? true;
-}
-
 function saveArrangement(): boolean {
     return vscode.workspace.getConfiguration('tonto.viz').get<boolean>('saveArrangement') ?? true;
-}
-
-function isDark(theme: vscode.ColorTheme): boolean {
-    return theme.kind === vscode.ColorThemeKind.Dark || theme.kind === vscode.ColorThemeKind.HighContrast;
-}
-
-function nameOf(uri: vscode.Uri): string {
-    return uri.path.slice(uri.path.lastIndexOf('/') + 1);
-}
-
-/**
- * The model is every `.tonto` file under its root, so the session is opened on
- * the folder rather than on the file: a relator two directories up is part of
- * what the diagram draws.
- */
-function modelRootOf(uri: vscode.Uri): string {
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (folder) {
-        return folder.uri.fsPath;
-    }
-    const path = uri.fsPath;
-    return path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 }
 
 function workspaceViewBase(folders: readonly vscode.WorkspaceFolder[]): vscode.Uri {
@@ -1588,14 +1505,4 @@ function workspaceViewBase(folders: readonly vscode.WorkspaceFolder[]): vscode.U
 
 function workspaceViewUri(base: vscode.Uri, diagram: 'packages' | 'classes'): vscode.Uri {
     return vscode.Uri.joinPath(base, '.tonto-visualizer', `workspace.${diagram}.tontoview`);
-}
-
-function nonceOf(): string {
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    return Array.from({ length: 32 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-}
-
-/** By name, since the language id comes from whichever tonto extension is installed. */
-function isAxioms(document: vscode.TextDocument): boolean {
-    return document.uri.scheme === 'file' && isAxiomDocument(document.uri.path);
 }

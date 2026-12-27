@@ -19,9 +19,9 @@ import type { Corner, Handle, Point, Rect, Rendered, RenderInput, Size } from 't
 import {
     CORNERS, cornerOf, curvedRoute, darkTheme, derivationBetween, distanceToPath, drawDerivation, drawNode, drawTrees,
     dropHandle, edgeEnds, handlesFor, lightTheme, moveHandle, overlaps, pathData, rectBetween, relationSpreads, render,
-    resizeTo, routeEdge, segmentHitsRect, sizeOf, trianglePoints
+    resizeTo, routeEdge, segmentHitsRect, sizeOf, trianglePoints, VERDICTS
 } from 'tonto-canvas/draw';
-import type { FilterItem } from '../protocol.js';
+import type { FilterItem, ToPanel } from '../protocol.js';
 import { BackgroundRenderer } from './background.js';
 
 interface HostApi {
@@ -41,6 +41,7 @@ const staleLabel = element('stale');
 // Looked up rather than required: a page without it -- the tests' -- still draws.
 const busyLabel = document.getElementById('busy');
 const orphansLabel = document.getElementById('orphans');
+const stateChoice = document.getElementById('state') as HTMLSelectElement | null;
 const ontologyDiagramButton = document.getElementById('ontologyDiagram') as HTMLButtonElement | null;
 
 let view: ViewModel = { groups: [], nodes: [], edges: [], gensets: [] };
@@ -52,6 +53,8 @@ let ontologyDiagram: 'packages' | 'classes' = 'packages';
 let layout: LayoutOptions | undefined;
 let packages: string[] = [];
 let filters: FilterItem[] = [];
+/** Set while the diagram is of states, which have their own options and no classes to hide. */
+let states: Extract<ToPanel, { type: 'model' }>['states'];
 let dark = false;
 let selection = new Set<string>();
 const openFilterSections = new Set<FilterItem['kind']>();
@@ -138,6 +141,9 @@ window.addEventListener('message', event => {
                 : `Show ${message.workspaceDiagram ? 'workspace' : message.ontologyName} packages`;
         }
         filters = message.filters;
+        states = message.states;
+        element('hide').hidden = states !== undefined;
+        fillStates();
         staleLabel.hidden = !message.stale;
         staleLabel.textContent = message.stale ? `does not parse — showing the last good diagram` : '';
         // The reason, which the label has no room for, so the modeller can see
@@ -297,7 +303,7 @@ function drawNow(input: RenderInput, generation: number): void {
 function showBusy(): void {
     busyTimer = undefined;
     if (busyLabel && drawShown < drawRequested) {
-        busyLabel.textContent = `Drawing ${view.nodes.length} classes…`;
+        busyLabel.textContent = `Drawing ${view.nodes.length} ${states ? 'individuals' : 'classes'}…`;
         busyLabel.hidden = false;
     }
 }
@@ -1047,7 +1053,9 @@ viewport.addEventListener('dblclick', event => {
         ?? target?.getAttribute('data-genset')
         ?? labelOwner(under)
         ?? held?.edge
-        ?? nearestLine(event);
+        ?? nearestLine(event)
+        // A state's title, last: everything in the state is inside its frame.
+        ?? under.closest('[data-state]')?.getAttribute('data-state');
     if (id) {
         host.postMessage({ type: 'reveal', id });
     } else {
@@ -1153,6 +1161,9 @@ function hideSelection(): void {
 
 /** Only concepts exposed by the class and association filters can be hidden. */
 function hideableSelection(): string[] {
+    if (states) {
+        return [];
+    }
     const hideable = new Set([
         ...view.nodes.filter(node => node.kind === 'class').map(node => node.id),
         ...view.edges.filter(edge => edge.kind === 'relation').map(edge => edge.id)
@@ -1254,11 +1265,33 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 updateFitToggle();
 
+/** Which state to look at, offered only when there is a choice. */
+function fillStates(): void {
+    if (!stateChoice) {
+        return;
+    }
+    const all = states?.all ?? [];
+    stateChoice.hidden = all.length < 2;
+    const option = (value: string, text: string) => {
+        const one = document.createElement('option');
+        one.value = value;
+        one.textContent = text;
+        return one;
+    };
+    stateChoice.replaceChildren(option('', `All ${all.length} states`),
+        ...all.map(one => option(one.id, `${one.name} (${VERDICTS[one.verdict].label})`)));
+    stateChoice.value = states?.only ?? '';
+}
+
+stateChoice?.addEventListener('change', () =>
+    host.postMessage({ type: 'states', states: { only: stateChoice.value || null } }));
+
 /** The options panel is rebuilt from the state the host holds, never from itself. */
 function fillOptions(): void {
     if (!display || !content) {
         return;
     }
+    const ofStates = states;
     const displayRows: Array<[keyof DisplayOptions, string]> = [
         ['taxonomyOnly', 'Taxonomy only'],
         ['partonomyOnly', 'Partonomy only'],
@@ -1274,6 +1307,15 @@ function fillOptions(): void {
         ['showLegend', 'Nature colour legend'],
         ['showPackageGroups', 'Package boxes'],
         ['qualifyNames', 'Qualified names']
+    ];
+    const stateRows: typeof displayRows = [
+        ['showAttributes', 'Values'],
+        ['showRelationNames', 'Link names'],
+        ['showRelationStereotypes', 'Relation stereotypes'],
+        ['showRoleNames', 'Role names'],
+        ['showColors', 'Nature colours'],
+        ['transparentBackground', 'Transparent background'],
+        ['showLegend', 'Nature colour legend']
     ];
     const contentRows: Array<[keyof ContentOptions, string]> = [
         ['showExternalReferences', 'External references'],
@@ -1291,8 +1333,8 @@ function fillOptions(): void {
             value => host.postMessage({ type: 'layout', layout: { direction: value as LayoutOptions['direction'] } })),
         // Package cohesion is a preference; visible package boxes turn it into
         // a hard container without changing taxonomy ranks.
-        toggle('Cluster packages', layout?.groupByPackage ?? false,
-            value => host.postMessage({ type: 'layout', layout: { groupByPackage: value } }))
+        ...(ofStates ? [] : [toggle('Cluster packages', layout?.groupByPackage ?? false,
+            value => host.postMessage({ type: 'layout', layout: { groupByPackage: value } }))])
     ];
     optionsPanel.append(section('Shape', arrangement));
     optionsPanel.append(section('Text', [
@@ -1314,7 +1356,7 @@ function fillOptions(): void {
                 type: 'display', display: { fontSize: value as DisplayOptions['fontSize'] }
             }))
     ]));
-    optionsPanel.append(section('Drawn', displayRows.map(([key, label]) =>
+    optionsPanel.append(section('Drawn', (ofStates ? stateRows : displayRows).map(([key, label]) =>
         toggle(label, Boolean(display?.[key]), value => host.postMessage({
             type: 'display',
             // Each is a hierarchy to rank by, and only one can rank a drawing:
@@ -1323,6 +1365,15 @@ function fillOptions(): void {
                 : value && key === 'partonomyOnly' ? { partonomyOnly: true, taxonomyOnly: false }
                     : { [key]: value }
         })))));
+    if (ofStates) {
+        optionsPanel.append(section('Included', [
+            toggle('Links that follow from definitions', ofStates.showComputed,
+                value => host.postMessage({ type: 'states', states: { showComputed: value } })),
+            toggle('Differences from the state it is like', ofStates.showDifferences,
+                value => host.postMessage({ type: 'states', states: { showDifferences: value } }))
+        ]));
+        return;
+    }
     optionsPanel.append(section('Included', [
         ...contentRows.map(([key, label]) =>
             toggle(label, Boolean(content?.[key]), value => host.postMessage({

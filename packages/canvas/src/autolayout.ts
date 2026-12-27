@@ -17,11 +17,13 @@ import {
     borderPoint, boundsOf, centerOf, overlaps
 } from './geometry.js';
 import type { Positions } from './place.js';
+import type { FontMetrics } from './measure.js';
 import type { RoutingStyle } from './route.js';
 import { routeEdge } from './route.js';
 import { partonomyView, wholePartOf } from './partonomy.js';
 import type { LooseBlock, LoosePlacement } from './loose.js';
 import { placeLoose } from './loose.js';
+import { arrangeStates } from './state-layout.js';
 
 const GROUP_PADDING = 18;
 const GROUP_HEADER = 20;
@@ -65,6 +67,8 @@ interface ElkNode {
 }
 
 export interface AutoLayoutRequest extends Partial<LayoutOptions> {
+    /** What the frame round a state sets its title in, which says how wide it must be. */
+    font?: FontMetrics;
     /** Lay out only these nodes, leaving the rest where they are. */
     only?: string[];
     /**
@@ -523,6 +527,9 @@ export async function autoLayout(
 ): Promise<AutoLayoutResult> {
     if (view.kind === 'packages') {
         return packageLayout(view, sizes, current, request);
+    }
+    if (view.kind === 'states' && !request.only) {
+        return { positions: { ...current, ...await arrangeStates(view, sizes, request) }, routes: {} };
     }
     // Taxonomy-only is a view of the same classifiers, not a second semantic
     // model. Removing non-taxonomy edges lets the layered pass optimize the

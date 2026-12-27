@@ -58,6 +58,26 @@ The notation covers stereotypes and attributes, datatypes and enumerations, gene
 
 When the ontology lists axioms (`ontology library axioms lending`), a `/` before the name of a class, attribute, relation or role says that a definition in the `.axioms` file determines it. Point at a class to read its documentation and its invariants: those in its `context`, and those that quantify over all its instances, such as `invariant: all b: Book | …`, wherever they are written.
 
+## Look at states
+
+A `.state` file describes situations: which individuals there are, what each is an instance of, and how they are linked. Open one and run **Tonto: Open State Diagram**, or use the button in the editor's title bar, to draw it in a panel of its own, which can stay open beside the class diagram.
+
+Each individual is a rounded rectangle labelled with its name and its most specific classes, such as `Ana : Person, /Borrower`, in the colour of its nature. A `/` marks a class, value or link that follows from a definition. Links carry the name and reading direction of their association, or the role at the far end where it has no name, and a whole-part link has its diamond at the whole. A type that a state introduces is drawn as a class, with its instances pointing at it.
+
+Each state has a frame that says how it came out:
+
+| In the title | What it means |
+|---|---|
+| ✓ **satisfies** | Nothing is wrong, and nothing was expected to be. |
+| ✗ **fails** | Something is violated that the state does not expect, or something it expects does not hold. |
+| ⊘ **violates as expected** | It breaks the axioms it says it breaks. |
+| ⊘ **counterexample** | It breaks no axiom, and refutes a conjecture as it says it does. |
+| … **not checked** | It could not be evaluated, for example because the ontology has an error. |
+
+The first finding is under the title, and the individuals it is about are marked; point at either for the whole message. A state that is `like` another keeps the other's arrangement, with what it adds marked **+** and what it leaves out drawn faintly.
+
+When a file has several states, the list in the toolbar shows them all or only one. The gear has the links that follow from definitions, which are left out at first, and the marks for differences. You can drag individuals and arrange them again, but the arrangement of a state diagram is not saved.
+
 ## Arrange it by hand
 
 Drag classes to arrange them; select several with a marquee; pin, align and distribute them. Select a line to show its handles: drag a hollow midpoint to add a bend, drag a solid handle to move one, and press Delete to remove it. **Tonto: Arrange Diagram Automatically** places whatever you have not placed yourself; adding a class never moves the ones you have already arranged. **Tonto: Undo Diagram Change** and **Redo** step through arrangement changes.
@@ -68,14 +88,14 @@ The diagram never edits the model: everything you do in the panel changes only t
 
 ## Export
 
-**Tonto: Export Diagram as SVG** and **Tonto: Export Diagram as PNG** write the current diagram as it appears, in the typeface it is drawn in, for documents and slides.
+**Tonto: Export Diagram as SVG** and **Tonto: Export Diagram as PNG** write the current diagram, of classes or of states, as it appears, in the typeface it is drawn in, for documents and slides.
 
 ## Settings
 
 | Setting | Default | What it does |
 |---|---|---|
 | `tonto.viz.update` | `onType` | Redraw as the model is typed (`onType`), or only when it is saved (`onSave`). |
-| `tonto.viz.followActiveEditor` | `true` | Draw whichever `.tonto` file is open in the editor. Turn this off to keep one diagram on screen while you read elsewhere. |
+| `tonto.viz.followActiveEditor` | `true` | Draw whichever `.tonto` file is open in the editor, and in the state diagram whichever `.state` file. Turn this off to keep one diagram on screen while you read elsewhere. |
 | `tonto.viz.saveArrangement` | `true` | Save a changed arrangement under the model's `views` folder, so it survives a restart. |
 
 ## Acknowledgements

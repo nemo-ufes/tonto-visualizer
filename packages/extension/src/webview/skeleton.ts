@@ -12,6 +12,7 @@
  */
 export const PANEL_BODY = `<div id="shell">
     <div id="toolbar">
+        <select id="state" title="Which state to show" aria-label="Which state to show" hidden></select>
         <button id="fit" title="Fit to view" aria-pressed="false">Fit</button>
         <button id="arrange" title="Arrange the whole diagram automatically">Arrange</button>
         <button id="newWindow" class="icon-button" title="Move into a New Window" aria-label="Move into a New Window">
