@@ -106,6 +106,8 @@ export function stateStyles(theme: Theme, font: FontMetrics): string {
 .tv-note .tv-name { font-weight: 400; font-style: italic; fill: ${theme.muted}; }
 .tv-error > rect { stroke: ${VERDICTS.fails.color}; stroke-width: 2; }
 .tv-expected > rect { stroke: ${VERDICTS['violates-as-expected'].color}; stroke-width: 2; }
+/* Gone, but part of the state: nothing about it is faint. */
+.tv-former > rect { stroke-dasharray: 6 4; }
 .tv-removed { opacity: 0.55; }
 .tv-removed > rect, .tv-removed > path { stroke-dasharray: 3 3; }
 .tv-edge.tv-added > path:not(.tv-arrow) { stroke: ${ADDED}; stroke-width: 2.4; }

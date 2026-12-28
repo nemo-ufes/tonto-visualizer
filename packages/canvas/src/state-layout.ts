@@ -183,6 +183,21 @@ async function arrangeFamily(
 
 const turned = <Edge extends ViewEdge>(edge: Edge): Edge => ({ ...edge, source: edge.target, target: edge.source });
 
+/**
+ * Whether a link is between an event and somebody or something in it.
+ *
+ * Read off the natures, as a relator is. The parts of an event are events.
+ */
+function takesPart(edge: ViewEdge, nodes: ReadonlyMap<string, ViewNode>): { event: string } | undefined {
+    if (edge.kind !== 'relation' || edge.whole) {
+        return undefined;
+    }
+    const isEvent = (id: string) => nodes.get(id)?.kind === 'individual'
+        && nodes.get(id)!.natures?.natures.join() === 'events';
+    const [source, target] = [isEvent(edge.source), isEvent(edge.target)];
+    return source === target ? undefined : { event: source ? edge.source : edge.target };
+}
+
 const isRelator = (node: ViewNode | undefined): boolean =>
     node?.kind === 'individual' && node.natures?.natures.length === 1 && node.natures.natures[0] === 'relators';
 
@@ -221,6 +236,10 @@ const kindOf = (node: ViewNode | undefined): string | undefined =>
  * Things of one kind stay on one rank, and a relator between two of them goes
  * over the gap. Ranked like the others, three supervisions among three people
  * stacked the people up, and every other line had to find a way past them.
+ *
+ * An event goes over whoever takes part in it, whichever way the relation
+ * reads. Its own parts are under it already, and with the participants over
+ * both, a match somebody was in went a rank below one nobody was in.
  */
 function rankedEdges(state: ViewModel): ViewEdge[] {
     const nodes = new Map(state.nodes.map(node => [node.id, node]));
@@ -247,7 +266,11 @@ function rankedEdges(state: ViewModel): ViewEdge[] {
     const edges = state.edges
         .filter(edge => !(edge.kind === 'relation' && edge.derivedFrom?.length
             && kindOf(nodes.get(edge.source)) === kindOf(nodes.get(edge.target))))
-        .map(edge => edge.kind === 'instantiation' || upper.has(edge) ? turned(edge) : edge);
+        .map(edge => {
+            const part = takesPart(edge, nodes);
+            const isUpward = part ? part.event === edge.target : edge.kind === 'instantiation' || upper.has(edge);
+            return isUpward ? turned(edge) : edge;
+        });
     const below = halfOfTheTop(edges, above);
     return edges.map(edge => below.has(edge.source) ? turned(edge) : edge);
 }

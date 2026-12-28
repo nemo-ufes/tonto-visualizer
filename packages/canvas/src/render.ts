@@ -936,6 +936,7 @@ export function drawNode(
         node.kind === 'note' ? 'tv-note' : '',
         node.concern ? (node.concern.isExpected ? 'tv-expected' : 'tv-error') : '',
         node.change ? `tv-${node.change}` : '',
+        node.hasCeased ? 'tv-former' : '',
         node.isExternal ? 'tv-external' : '',
         isSelected ? 'tv-selected' : ''
     ].filter(Boolean).join(' ');
@@ -1013,6 +1014,7 @@ export function hoverText(node: ViewNode): string {
         : node.change === 'removed' ? 'Not in this state, and in the one it is like.' : '';
     return [
         ...node.concern?.messages ?? [],
+        node.hasCeased ? 'No longer exists.' : '',
         changed,
         node.documentation ?? '',
         invariants.length > 0 ? ['Invariants', ...invariants].join('\n') : ''

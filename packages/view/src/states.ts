@@ -184,13 +184,19 @@ class StateDerivation {
     }
 
     private individualNode(individual: StateIndividual): ViewNode {
+        // Nothing is an instance of anything once it is gone, so the language
+        // counts what a `former individual` was as stated by no fact. It was
+        // written down all the same, and not worked out from a definition.
+        const isStated = (type: StateIndividual['types'][number]) => type.isStated
+            || (individual.hasCeased && !individual.types.some(one => one.isStated));
         return {
             id: individual.id,
             kind: 'individual',
             name: individual.name ?? '',
             classifiers: individual.types.map(type => ({
-                name: simple(type.name), ...(type.isStated ? {} : { isDefined: true as const })
+                name: simple(type.name), ...(isStated(type) ? {} : { isDefined: true as const })
             })),
+            ...(individual.hasCeased ? { hasCeased: true as const } : {}),
             // The full tone, which the class diagram keeps for ultimate
             // sortals: an individual has the nature its kind gives it, however
             // many roles it plays.

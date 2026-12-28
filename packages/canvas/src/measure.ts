@@ -280,7 +280,8 @@ export function stereotypeLabel(node: ViewNode): string | undefined {
 export function nodeLabel(node: ViewNode, options: DisplayOptions): string {
     if (node.classifiers?.length) {
         // An unnamed individual is `: Loan`, as UML writes it.
-        return `${node.name} : ${node.classifiers.map(one => definedName(one.name, one)).join(', ')}`.trim();
+        // `former` is the word a state declares it with.
+        return `${node.hasCeased ? 'former ' : ''}${node.name} : ${node.classifiers.map(one => definedName(one.name, one)).join(', ')}`.trim();
     }
     return definedName(options.qualifyNames && node.package ? `${node.package}::${node.name}` : node.name, node);
 }

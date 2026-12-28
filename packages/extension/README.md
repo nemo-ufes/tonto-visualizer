@@ -74,7 +74,7 @@ Each state has a frame that says how it came out:
 | ⊘ **counterexample** | It breaks no axiom, and refutes a conjecture as it says it does. |
 | … **not checked** | It could not be evaluated, for example because the ontology has an error. |
 
-The first finding is under the title, and the individuals it is about are marked; point at either for the whole message. Relators are placed between what they relate, and beside a link that is derived from them. A state that is `like` another keeps the other's arrangement, with what it adds marked **+** and what it leaves out drawn faintly.
+The first finding is under the title, and the individuals it is about are marked; point at either for the whole message. An individual that no longer exists has a dashed outline and **former** before its name. Relators are placed between what they relate, and beside a link that is derived from them. A state that is `like` another keeps the other's arrangement, with what it adds marked **+** and what it leaves out drawn faintly.
 
 When a file has several states, the list in the toolbar shows them all or only one. The gear has the links that follow from definitions, which are left out at first, and the marks for differences. You can drag individuals and arrange them again, but the arrangement of a state diagram is not saved.
 

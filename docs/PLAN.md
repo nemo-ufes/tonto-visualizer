@@ -497,6 +497,13 @@ label placer and the webview are the class diagram's.
   rank; ranked by their relators, three people supervising one another were
   stacked in a column every other line had to get past. ELK's stress layout was
   tried for this and put relators outside as often as between.
+- **An event goes over whoever takes part in it**, whichever way the relation
+  reads, since its parts are under it already. With participants on top, a match
+  with a direct participant went a rank below one without.
+- **What no longer exists** (`former individual`, or a value for an `@end`
+  attribute) keeps its place and colour, with the word before its name and a
+  dashed outline. The language calls none of its types stated, as it is an
+  instance of none; they are not written with a slash for that.
 - **Nothing is saved.** States are edited to be checked, and their unnamed
   individuals have no name to save a position under. Positions last as long as
   the panel is open.

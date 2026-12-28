@@ -140,6 +140,8 @@ export interface ViewNode {
      * instance: `Ana : Person, /Borrower`.
      */
     classifiers?: Array<{ name: string; isDefined?: true }>;
+    /** An individual that no longer exists. What it is an instance of is then what it was. */
+    hasCeased?: true;
     /** An individual's values, or those a type has as an instance itself. */
     values?: ViewValue[];
     /** The findings that concern it: whether they were expected, and what they say. */

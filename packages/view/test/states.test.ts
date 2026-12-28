@@ -67,6 +67,13 @@ describe('a file of states', () => {
         expect([ana.color, node(view, 'Monday/L1').color]).toEqual(['#FF99A3', '#99FF99']);
     });
 
+    test('says who no longer exists, and does not take what they were for computed', async () => {
+        const gone = await draw({}, 'state Later of shop {\n    former individual Ana: Person\n    individual Bo: Person { birthYear = 1985 }\n}\n');
+        expect(gone.groups[0]!.findings).toBeUndefined();
+        expect(node(gone, 'Later/Ana')).toMatchObject({ hasCeased: true, classifiers: [{ name: 'Person' }], color: '#FF99A3' });
+        expect(node(gone, 'Later/Bo').hasCeased).toBeUndefined();
+    });
+
     test('names a link by the relation, or by the end it leads to', () => {
         const monday = links(stateAlone(view, 'state:Monday'))
             .map(edge => [edge.source, edge.name, edge.target, edge.whole]);

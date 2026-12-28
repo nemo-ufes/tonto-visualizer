@@ -50,6 +50,14 @@ describe('an individual', () => {
         expect(nodeLabel(individual('Monday/', 'Loan'), display)).toBe(': Loan');
     });
 
+    test('says that it is gone, in the word a state has for that', () => {
+        const ana = individual('A/Ana', 'Person', { hasCeased: true });
+        expect(nodeLabel(ana, display)).toBe('former Ana : Person');
+        const view = together({ ...state('A', 'satisfies'), nodes: [ana], edges: [] });
+        const { svg } = render({ view, positions: { 'A/Ana': { x: 0, y: 0, width: 160, height: 40 } }, display });
+        expect(svg).toMatch(/class="tv-node tv-former"[^>]*><title>No longer exists\.</);
+    });
+
     test('is round where a class is not, and holds its values', () => {
         const node = individual('A/Ana', 'Person', {
             values: [{ name: 'birthYear', values: ['1990'] }, { name: 'age', values: ['36'], isComputed: true }]
@@ -155,6 +163,21 @@ describe('placing states', () => {
         view.edges.push(...more);
         return view;
     }
+
+    test('keeps events on one rank, whether or not somebody is said to be in them', async () => {
+        const event = (id: string) => individual(id, 'Match', { natures: { natures: ['events'], origin: 'classification' } });
+        const whole = { whole: 'source' as const };
+        const view = { ...state('A', 'satisfies'),
+            nodes: [event('A/Cup'), event('A/M1'), event('A/M2'), event('A/P1'), event('A/P2'), individual('A/Ana', 'Person')],
+            edges: [link('A/Cup', 'matches', 'A/M1', whole), link('A/Cup', 'matches', 'A/M2', whole),
+                link('A/M1', 'parts', 'A/P1', whole), link('A/M2', 'parts', 'A/P2', whole),
+                link('A/Ana', 'in', 'A/M1'), link('A/Ana', 'in', 'A/P1'), link('A/Ana', 'in', 'A/P2')] };
+        view.groups = [{ ...view.groups[0]!, nodes: view.nodes.map(node => node.id) }];
+        const at = await placeStates(view, sizesOf(view), {});
+        expect(at['A/M1']!.y).toBe(at['A/M2']!.y);
+        expect(at['A/P1']!.y).toBe(at['A/P2']!.y);
+        expect(at['A/Ana']!.y).toBeGreaterThan(at['A/P1']!.y);
+    });
 
     test('puts a relator between what it relates', async () => {
         const view = lending();
