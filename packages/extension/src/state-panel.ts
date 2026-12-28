@@ -17,7 +17,7 @@ import {
 import { isStateDocument, ViewSession } from 'tonto-view/session';
 import { autoLayout, placeStates } from 'tonto-canvas';
 import { boundsOf, darkTheme, drawnSizes, fontMetrics, lightTheme, movedTo, render, sizeOf } from 'tonto-canvas/draw';
-import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, updateMode } from './editor.js';
+import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, stateFileUri, updateMode } from './editor.js';
 import { lockDiagramGroup } from './group-lock.js';
 import { panelPage } from './panel-page.js';
 import { isWithinFolder } from './paths.js';
@@ -148,7 +148,7 @@ export class StatePanel {
 
     private async show(document: vscode.TextDocument): Promise<void> {
         if (document.uri.toString() !== this.document?.uri.toString()) {
-            const root = modelRootOf(document.uri);
+            const root = modelRootOf(stateFileUri(document.uri));
             if (root !== this.root || !this.session) {
                 this.root = root;
                 this.session = new ViewSession({ workspace: [root] });
@@ -213,7 +213,8 @@ export class StatePanel {
         if (isOver()) {
             return;
         }
-        const states = await session.states(document.uri.toString(), document.getText(), {
+        const source = stateFileUri(document.uri).toString();
+        const states = await session.states(source, document.getText(), {
             milliseconds: EVALUATION_BUDGET, canceled: isOver
         });
         if (isOver()) {
@@ -222,6 +223,18 @@ export class StatePanel {
         const derived = deriveStates({
             states, relationAt: session.relations(), documentation: session.documentation(), options: this.options
         });
+        // Evaluation needs a file identity to select the ontology's axioms;
+        // navigation and selection still belong to the unsaved editor.
+        for (const item of [...derived.nodes, ...derived.groups]) {
+            if (item.source?.uri === source) {
+                item.source = { ...item.source, uri: document.uri.toString() };
+            }
+        }
+        for (const edge of derived.edges) {
+            if ('source_' in edge && edge.source_?.uri === source) {
+                edge.source_ = { ...edge.source_, uri: document.uri.toString() };
+            }
+        }
         await this.install(keepingReadable(this.view, derived));
     }
 

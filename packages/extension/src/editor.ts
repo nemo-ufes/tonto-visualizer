@@ -37,3 +37,15 @@ export function modelRootOf(uri: vscode.Uri): string {
 export function isAxioms(document: vscode.TextDocument): boolean {
     return document.uri.scheme === 'file' && isAxiomDocument(document.uri.path);
 }
+
+/** Virtual examples carry the originating axioms URI after their side in the query. */
+export function stateFileUri(uri: vscode.Uri): vscode.Uri {
+    if (uri.scheme === 'tonto-example') {
+        const origin = vscode.Uri.parse(uri.query.slice(uri.query.indexOf(' ') + 1));
+        if (origin.scheme !== 'file') {
+            throw new Error('The state example has no originating axioms file.');
+        }
+        return vscode.Uri.joinPath(origin, '..', nameOf(uri));
+    }
+    return uri.scheme === 'untitled' ? uri.with({ scheme: 'file' }) : uri;
+}

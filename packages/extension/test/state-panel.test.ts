@@ -113,6 +113,18 @@ afterEach(() => {
 });
 
 describe('the state panel', () => {
+    test.each(['untitled', 'tonto-example'])('draws unsaved %s states with their originating axioms', async scheme => {
+        const uri = scheme === 'untitled'
+            ? URI.file(join(folder, 'Unsaved.state')).with({ scheme })
+            : URI.from({ scheme, path: '/Unsaved.state', query: `allowed ${URI.file(join(folder, 'shop.axioms'))}` });
+        const preview = { uri, languageId: 'tonto-state', getText: () => text };
+        editor.documents.push(preview);
+        await StatePanel.open(URI.file(resolve(import.meta.dirname, '..')) as never, preview as never);
+        expect(last().view.groups.find(group => group.name === 'Late')?.verdict).toBe('violates-as-expected');
+        expect(last().view.nodes.length).toBeGreaterThan(0);
+        expect((last().view.nodes.find(node => node.id === 'Monday/Ana') as unknown as { source: { uri: string } }).source.uri).toBe(uri.toString());
+    });
+
     test('draws every state of the file, and fits them once', async () => {
         expect(last().view.groups.map(group => group.name)).toEqual(['Monday', 'Late', 'Two', 'Empty', 'Tuesday', 'Broken']);
         expect(last().fit).toBe(true);
