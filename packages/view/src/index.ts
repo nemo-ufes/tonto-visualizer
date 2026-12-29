@@ -13,3 +13,5 @@ export * from './outline.js';
 export type { DeriveInput, StatedAxioms } from './derive.js';
 export { deriveStates, keepingReadable, stateAlone, stateKeys } from './states.js';
 export type { DeriveStatesInput, StateOptions } from './states.js';
+export { diagramSource, diagramOfView } from './diagram.js';
+export { filterView } from './visibility.js';

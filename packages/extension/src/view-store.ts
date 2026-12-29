@@ -17,7 +17,7 @@
  */
 
 import * as vscode from 'vscode';
-import type { EdgeRoute, Placement, Renames, ViewDiagram, ViewFile } from 'tonto-view';
+import type { EdgeRoute, Placement, Renames, ViewFile } from 'tonto-view';
 import { emptyViewFile, readViewFile, renameInViewFile } from 'tonto-view';
 
 /** How far back a view can be taken. Each entry is a whole `ViewFile`. */
@@ -275,6 +275,35 @@ export class ViewStore {
         }
     }
 
+    /** Shares the save queue with the panel so a pending drag cannot overwrite an agent's save. */
+    async saveOperation(previous: ViewFile, next: ViewFile, write: () => Promise<void>): Promise<void> {
+        const save = this.writes.then(async () => {
+            if (this.file !== previous || this.disposal) {
+                throw new Error('The open diagram changed while the operation was running');
+            }
+            const wasDirty = this.dirty;
+            clearTimeout(this.saving);
+            this.saving = undefined;
+            this.dirty = false;
+            try {
+                await write();
+            } catch (error) {
+                if (wasDirty) {
+                    this.schedule();
+                }
+                throw error;
+            }
+            this.persisted = true;
+            if (this.file === previous) {
+                this.begin('Edit diagram view');
+                this.record();
+                this.file = next;
+            }
+        });
+        this.writes = save.catch(() => undefined);
+        await save;
+    }
+
     dispose(): Promise<void> {
         this.disposal ??= this.flush();
         return this.disposal;
@@ -481,14 +510,7 @@ export async function viewFileExists(uri: vscode.Uri): Promise<boolean> {
     }
 }
 
-/**
- * Which diagram a view of a manifest draws: what the file says, else what
- * its name said before files said it -- `classes` the class diagram, any
- * other the packages.
- */
-export function diagramOfView(file: Pick<ViewFile, 'diagram'>, name: string | undefined): ViewDiagram {
-    return file.diagram ?? (name === 'classes' ? 'classes' : 'packages');
-}
+export { diagramOfView } from 'tonto-view';
 
 export function labelOfView(name: string): string {
     return name.replace(/[-_]+/g, ' ');

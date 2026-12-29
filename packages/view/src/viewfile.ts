@@ -82,6 +82,11 @@ export function emptyViewFile(focus?: string): ViewFile {
     };
 }
 
+export function freshView(file: ViewFile): ViewFile {
+    const { hidden: _hidden, ...content } = file.content;
+    return { ...file, content, nodes: {}, edges: {} };
+}
+
 /**
  * Reads a file that may have been written by an older version, or by hand, or
  * not at all.

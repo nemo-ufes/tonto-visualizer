@@ -7,14 +7,15 @@
  */
 
 import * as vscode from 'vscode';
-import type { ContentOptions, DisplayOptions, ViewDiagram, ViewFile, ViewModel, ViewRelation } from 'tonto-view';
+import type { ContentOptions, DisplayOptions, ViewDiagram, ViewModel } from 'tonto-view';
 import {
-    contentAfter, derive, derivePackages, deriveWorkspacePackages, emptyViewFile, expandInverseIds, filterDerivedMaterial,
-    idsAtSource, nodesInSelection, PackageNames, packagesInScope, reconcile, renamedId, renamesBetween
+    contentAfter, derive, diagramSource, expandInverseIds, filterDerivedMaterial, freshView,
+    idsAtSource, nodesInSelection, reconcile, renamedId, renamesBetween
 } from 'tonto-view';
 import { ViewSession } from 'tonto-view/session';
 import type { ViewMove } from './rename.js';
-import { autoLayout } from 'tonto-canvas';
+import { arrangeView } from 'tonto-canvas';
+import type { ViewOperationHost } from 'tonto-canvas/operations';
 import { darkTheme, drawnSizes, lightTheme, movedTo, placeNewNodes, render, sizeOf } from 'tonto-canvas/draw';
 import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, updateMode } from './editor.js';
 import { filterItemsOf, filterView } from './filters.js';
@@ -35,70 +36,6 @@ type Model = Awaited<ReturnType<ViewSession['models']>>[number];
 
 const DEBOUNCE = 300;
 const WORKSPACE_CONFIRMATION_CLASS_LIMIT = 100;
-
-/**
- * A relator reifies the material relation between its mediated classes. Make
- * that path part of the graph ELK arranges: an edge into the relator followed
- * by an edge out gives it an intermediate rank and makes neighbouring nodes
- * leave room for it.
- */
-function prioritizeRelatorPaths(view: ViewModel, materials: readonly ViewRelation[]): ViewModel {
-    const relators = new Set(view.nodes
-        .filter(node => node.stereotype === 'relator').map(node => node.id));
-    const materialFor = new Map<string, ViewRelation>();
-    for (const material of materials) {
-        for (const id of material.derivedFrom ?? []) {
-            if (relators.has(id) && !materialFor.has(id)) {
-                materialFor.set(id, material);
-            }
-        }
-    }
-
-    const mediationEdges = view.edges.filter((edge): edge is ViewRelation =>
-        edge.kind === 'relation' && edge.stereotype === 'mediation');
-    const mediationsFor = new Map<string, ViewRelation[]>();
-    for (const edge of mediationEdges) {
-        const relator = relators.has(edge.source) ? edge.source
-            : relators.has(edge.target) ? edge.target : undefined;
-        if (relator) {
-            const edges = mediationsFor.get(relator) ?? [];
-            edges.push(edge);
-            mediationsFor.set(relator, edges);
-        }
-    }
-    const directions = new Map<string, Pick<ViewRelation, 'source' | 'target'>>();
-    for (const relator of relators) {
-        const mediations = mediationsFor.get(relator) ?? [];
-        const classAt = (edge: ViewRelation) => edge.source === relator ? edge.target : edge.source;
-        const material = materialFor.get(relator);
-        const sourceMediation = material
-            ? mediations.find(edge => classAt(edge) === material.source)
-            : mediations[0];
-        const targetMediation = material
-            ? mediations.find(edge => classAt(edge) === material.target)
-            : mediations.find(edge => edge.id !== sourceMediation?.id);
-        if (!sourceMediation || !targetMediation || sourceMediation.id === targetMediation.id) {
-            continue;
-        }
-        const sourceClass = classAt(sourceMediation);
-        const targetClass = classAt(targetMediation);
-        // Use a derived material relation's reading when it names this
-        // relator. Otherwise, the declaration order of its two mediations is
-        // the stable direction. In both cases the layout path runs through
-        // the relator, while the displayed edges keep their model direction.
-        directions.set(sourceMediation.id, { source: sourceClass, target: relator });
-        directions.set(targetMediation.id, { source: relator, target: targetClass });
-    }
-
-    if (directions.size === 0) {
-        return view;
-    }
-    const edges = view.edges.map(edge => {
-        const direction = directions.get(edge.id);
-        return direction ? { ...edge, ...direction } : edge;
-    });
-    return { ...view, edges };
-}
 
 /**
  * Busts the webview's cache of its own script and stylesheet.
@@ -153,9 +90,8 @@ export class DiagramPanel {
     private readonly viewOfDocument = new Map<string, vscode.Uri>();
     private availablePackages: string[] = [];
     private availableClassCount = 0;
-    private focusPackages: string[] = [];
+    private contentFor = (content: ContentOptions): ContentOptions => content;
     private ontologyName: string | undefined;
-    private ontologyPackages: string[] | undefined;
     private ontologyDiagram: 'packages' | 'classes' = 'packages';
     private filters: FilterItem[] = [];
     private visibleNodeIds = new Set<string>();
@@ -302,10 +238,9 @@ export class DiagramPanel {
         this.hasMultipleViews = false;
         this.workspaceFolders = paths;
         this.workspaceFolderItems = [...folders];
-        this.workspaceDiagram = diagram;
+        this.workspaceDiagram = store.state.diagram ?? diagram;
         this.ontologyDiagram = diagram;
         this.ontologyName = undefined;
-        this.ontologyPackages = undefined;
         this.panel.title = `Tonto workspace diagram — ${diagram}`;
         this.session = session;
         this.store = store;
@@ -379,6 +314,32 @@ export class DiagramPanel {
         this.selected = new Set();
         this.hasPresentedView = false;
         await this.refresh();
+    }
+
+    operationView(): ViewOperationHost['activeView'] {
+        const store = this.store;
+        if (!store || store.location.scheme !== 'file') {
+            return undefined;
+        }
+        const file = store.state;
+        const location = store.location;
+        return {
+            path: location.fsPath,
+            file: { ...file, diagram: this.viewDiagram() },
+            expandedOntologies: this.workspaceFolders ? [...this.expandedOntologies] : undefined,
+            save: async (next, write) => {
+                if (store !== this.store || store.location !== location || DiagramPanel.current !== this) {
+                    throw new Error('The open diagram changed while the operation was running');
+                }
+                this.layoutRequest += 1;
+                await store.saveOperation(file, next, write);
+                if (store === this.store && store.state === next) {
+                    this.positions = {};
+                    this.hasPresentedView = false;
+                    await this.refresh();
+                }
+            }
+        };
     }
 
     /** Writes the arrangement now, so a file about to be moved holds all of it. */
@@ -471,14 +432,7 @@ export class DiagramPanel {
         if (!target || store !== this.store || document !== this.document) {
             return;
         }
-        const { hidden: _hidden, ...content } = store.state.content;
-        const file: ViewFile = {
-            ...emptyViewFile(store.state.focus),
-            diagram: this.viewDiagram(),
-            content,
-            display: { ...store.state.display },
-            layout: { ...store.state.layout }
-        };
+        const file = freshView({ ...store.state, diagram: this.viewDiagram() });
         try {
             await createViewFile(target, file);
         } catch (error) {
@@ -520,6 +474,9 @@ export class DiagramPanel {
 
     /** Which diagram the open view draws, for a view made from it to draw too. */
     private viewDiagram(): ViewDiagram {
+        if (this.workspaceFolders) {
+            return this.workspaceDiagram;
+        }
         return this.ontologyName ? this.ontologyDiagram : 'classes';
     }
 
@@ -589,40 +546,9 @@ export class DiagramPanel {
         }
         const request = ++this.layoutRequest;
         const view = this.view;
-        const previous = this.positions;
-        const arrangeDerivedRelators = store.state.content.derivedMaterialMode !== 'relations'
-            && view.kind !== 'packages';
-        const hidden = store.state.content.hidden ?? [];
-        const layoutView = arrangeDerivedRelators
-            ? prioritizeRelatorPaths(
-                filterView(filterDerivedMaterial(this.completeCatalog, 'relators'), hidden),
-                this.completeCatalog.edges.filter((edge): edge is ViewRelation =>
-                    edge.kind === 'relation' && edge.stereotype === 'material'
-                    && !hidden.includes(edge.id))
-            )
-            : view;
-        const layoutNodeIds = new Set(layoutView.nodes.map(node => node.id));
-        const layoutOnly = only?.filter(id => layoutView.nodes.some(node => node.id === id));
-        // The size each card is drawn at, not the size its content needs: a card
-        // the modeller widened is arranged around at the width they gave it,
-        // and its neighbours are placed clear of that rather than under it.
-        const sizes = drawnSizes(layoutView, this.sizes(store.state.display), store.state.nodes);
-        const layoutCurrent = arrangeDerivedRelators
-            ? Object.fromEntries(Object.entries(this.positions).filter(([id]) => layoutNodeIds.has(id)))
-            : this.positions;
         let laid;
         try {
-            laid = await autoLayout(layoutView, sizes, layoutCurrent, {
-                ...store.state.layout,
-                ...(arrangeDerivedRelators ? {
-                    associationDistance: Math.min(180, Math.round(store.state.layout.associationDistance * 1.5))
-                } : {}),
-                routing: store.state.display.routing,
-                taxonomyOnly: store.state.display.taxonomyOnly,
-                partonomyOnly: store.state.display.partonomyOnly,
-                packageContainers: store.state.display.showPackageGroups,
-                ...(only ? { only: layoutOnly } : {})
-            });
+            laid = await arrangeView(view, this.completeCatalog, store.state, this.positions, only);
         } catch (error) {
             if (request !== this.layoutRequest || store !== this.store || view !== this.view) {
                 return 'superseded';
@@ -639,32 +565,8 @@ export class DiagramPanel {
         }
         this.positions = laid.positions;
         store.move(movedTo(laid.positions, store.state.nodes));
-        // Only an orthogonal drawing has routes to keep; a straight one is
-        // recomputed from the boxes, so what is on screen after an arrange is
-        // the same kind of line as after a drag.
-        const subject = only ? new Set(only) : undefined;
-        const replaced = new Set<string>();
-        for (const edge of view.edges) {
-            if (!subject || subject.has(edge.source) || subject.has(edge.target)) {
-                const route = arrangeDerivedRelators
-                    || (subject && (!subject.has(edge.source) || !subject.has(edge.target)))
-                    ? undefined
-                    : laid.routes[edge.id] ? { points: laid.routes[edge.id]! } : undefined;
-                store.reroute(edge.id, route);
-                if (route) {
-                    replaced.add(edge.id);
-                }
-            }
-        }
-        if (subject) {
-            const moved = new Set([...subject].filter(id => {
-                const before = previous[id];
-                const after = laid.positions[id];
-                return before !== undefined && after !== undefined
-                    && (before.x !== after.x || before.y !== after.y
-                        || before.width !== after.width || before.height !== after.height);
-            }));
-            this.dropRoutesAffectedBy(moved, store, replaced);
+        for (const [id, route] of Object.entries(laid.routes)) {
+            store.reroute(id, route);
         }
         this.send();
         return 'arranged';
@@ -830,45 +732,19 @@ export class DiagramPanel {
         // diagram of the ontology it bundles.
         const outline = document ? await session.outline(document.uri.toString()) : undefined;
         const workspaceOntologies = workspaceFolders ? await session.workspaceOntologies(models) : undefined;
-        // Named as `derive` names them, from the same models: two ontologies'
-        // `core` are two packages to tick, and a view of one file is a view of
-        // its own `core` alone.
-        const names = new PackageNames(models);
-        const namesOf = (some: Model[]) => [...new Set(some
-            .flatMap(model => model.packages.map(one => names.of(one)))
-            .filter((name): name is string => name !== undefined))];
-        this.availablePackages = namesOf(models).sort();
-        this.focusPackages = namesOf(focused);
-        // `focusPackages` and `availablePackages` are only good from here on --
-        // read before this point (as the scope this file or the whole workspace
-        // resolves to) they are last refresh's, which on the very first refresh
-        // of a newly opened document is nothing at all: the diagram drew empty
-        // until some unrelated change asked for a second one.
-        this.ontologyName = outline?.name;
-        this.ontologyPackages = outline?.packages.filter(one => one.available)
-            .map(one => names.inOntology(outline.name, one.name));
-        if (workspaceFolders) {
-            this.ontologyName = undefined;
-            this.ontologyPackages = undefined;
-        }
-        if (this.ontologyPackages) {
-            this.availablePackages = this.ontologyPackages;
-        }
-        const content = this.effectiveContent(store.state.content);
-        const ontologyPackages = this.ontologyPackages;
-        const deriveWith = (options: ContentOptions) => workspaceFolders && this.workspaceDiagram === 'packages'
-            ? deriveWorkspacePackages(workspaceOntologies ?? [], this.expandedOntologies)
-            : outline && this.ontologyDiagram === 'packages' ? derivePackages(outline) : derive({
-            models,
-            ...(this.focusPackages[0] ? { focus: this.focusPackages[0] } : {}),
-            documentation: session.documentation(),
-            axioms,
-            options: outline && ontologyPackages
-                ? { ...options, includedPackages: options.includedPackages ?? ontologyPackages }
-                : options
+        const source = diagramSource({
+            models, focused, outline, workspaceOntologies, documentation: session.documentation(), axioms
         });
-        const { hidden: _hidden, ...unfiltered } = content;
-        const completeCatalog = deriveWith({ ...unfiltered, derivedMaterialMode: 'both' });
+        this.ontologyName = outline?.name;
+        if (document) {
+            this.ontologyDiagram = diagramOfView(store.state, viewNameFor(document.uri, store.location));
+        } else {
+            this.workspaceDiagram = store.state.diagram
+                ?? (store.location.path.endsWith('workspace.classes.tontoview') ? 'classes' : 'packages');
+        }
+        this.availablePackages = source.availablePackages;
+        this.contentFor = source.contentFor;
+        const completeCatalog = source.catalog(this.viewDiagram(), store.state.content, this.expandedOntologies);
         // A model half-parsed is missing whatever the error swallowed: no
         // reading to keep, nor to compare a kept one with.
         if (errors.length === 0) {
@@ -885,7 +761,7 @@ export class DiagramPanel {
             this.scheduleReading();
         }
         this.carryRenames(completeCatalog, store, models);
-        const catalog = filterDerivedMaterial(completeCatalog, unfiltered.derivedMaterialMode);
+        const catalog = filterDerivedMaterial(completeCatalog, store.state.content.derivedMaterialMode);
         this.completeCatalog = completeCatalog;
         this.catalog = catalog;
         this.filters = filterItemsOf(catalog);
@@ -1078,25 +954,6 @@ export class DiagramPanel {
     }
 
     /**
-     * The content options with the packages named, since the view is derived
-     * from names and the stored options hold a scope.
-     *
-     * Which packages a scope comes to is not known until the model has been
-     * read, and changes as the panel follows the editor: that is why the file
-     * says `file` or `workspace` rather than listing them.
-     */
-    private effectiveContent(content: ContentOptions): ContentOptions {
-        const filePackages = this.ontologyPackages ?? this.focusPackages;
-        return {
-            ...content,
-            includedPackages: packagesInScope(content, {
-                file: filePackages,
-                workspace: this.availablePackages
-            })
-        };
-    }
-
-    /**
      * Drops every route whose endpoint moved, plus routes now crossed by one of
      * the changed boxes. A stored route depends on its whole corridor, not only
      * on the two boxes it joins.
@@ -1123,7 +980,7 @@ export class DiagramPanel {
             positions: this.positions,
             routes: store.state.edges,
             display: store.state.display,
-            content: this.effectiveContent(store.state.content),
+            content: this.contentFor(store.state.content),
             layout: store.state.layout,
             packages: this.workspaceFolders && this.workspaceDiagram === 'packages' ? [] : this.availablePackages,
             hasMultipleViews: !this.workspaceFolders && this.hasMultipleViews,

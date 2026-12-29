@@ -8,3 +8,5 @@ export * from './theme.js';
 export { autoLayout } from './autolayout.js';
 export { placeStates } from './state-layout.js';
 export type { AutoLayoutRequest, AutoLayoutResult } from './autolayout.js';
+export { routesAffectedBy } from './saved-routes.js';
+export { arrangeView } from './arrange-view.js';

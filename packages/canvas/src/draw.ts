@@ -14,3 +14,4 @@ export * from './place.js';
 export * from './route.js';
 export * from './render.js';
 export * from './theme.js';
+export { routesAffectedBy } from './saved-routes.js';

@@ -14,7 +14,8 @@
         "./outline": "./out/outline.js",
         "./palette": "./out/palette.js",
         "./selection": "./out/selection.js",
-        "./session": "./out/session.js"
+        "./session": "./out/session.js",
+        "./visibility": "./out/visibility.js"
     },
     "files": [
         "out",

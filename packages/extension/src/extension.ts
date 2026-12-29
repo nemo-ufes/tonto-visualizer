@@ -4,6 +4,7 @@ import type { ViewMove } from './rename.js';
 import { viewRenamesFor } from './rename.js';
 import { Readings } from './readings.js';
 import { isStates, StatePanel } from './state-panel.js';
+import { registerViewOperation } from './view-commands.js';
 
 export function activate(context: vscode.ExtensionContext): void {
     // A window with no folder has no workspace storage; its models' readings
@@ -14,6 +15,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // that has to follow; the two events of one rename arrive in order.
     let moved: ViewMove[] = [];
     context.subscriptions.push(
+        registerViewOperation(),
         // Part of the rename's own edit, not a second operation after it: the
         // views move with the model in one step, and one undo puts both back.
         vscode.workspace.onWillRenameFiles(event => {
@@ -39,7 +41,7 @@ export function activate(context: vscode.ExtensionContext): void {
             moved = [];
             void DiagramPanel.current?.followRename(event.files, followed);
         }),
-        vscode.commands.registerCommand('tonto.viz.open', async (resource?: vscode.Uri) => {
+        vscode.commands.registerCommand('tonto.viz.open', async (resource?: vscode.Uri, view?: vscode.Uri) => {
             const document = resource
                 ? await vscode.workspace.openTextDocument(resource)
                 : vscode.window.activeTextEditor?.document;
@@ -47,7 +49,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 vscode.window.showErrorMessage('Open a .tonto file to draw it.');
                 return;
             }
-            await DiagramPanel.open(context.extensionUri, document);
+            await DiagramPanel.open(context.extensionUri, document, view);
         }),
         vscode.commands.registerCommand('tonto.viz.openStates', async (resource?: vscode.Uri) => {
             const document = resource

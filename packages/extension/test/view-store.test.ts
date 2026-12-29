@@ -65,6 +65,36 @@ describe('the view store', () => {
         });
     });
 
+    test('an explicit operation supersedes a pending panel save and is undoable', async () => {
+        const store = await ViewStore.open(modelUri() as never, 'Sample', true);
+        store.begin('Move');
+        store.move({ 'Sample::Person': { x: 24, y: 48 } });
+        const previous = store.state;
+        const next = { ...previous, nodes: { 'Sample::Person': { x: 50, y: 100 } } };
+        const save = vi.fn().mockResolvedValue(undefined);
+
+        await store.saveOperation(previous, next, save);
+        await store.write();
+        expect(filesystem.writeFile).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledOnce();
+        expect(store.state).toBe(next);
+        expect(store.undo()).toBe('Edit diagram view');
+        expect(store.state).toBe(previous);
+        await store.dispose();
+    });
+
+    test('a late operation cannot replace a newer panel edit', async () => {
+        const store = await ViewStore.open(modelUri() as never, 'Sample', true);
+        const previous = store.state;
+        store.begin('Move');
+        store.move({ 'Sample::Person': { x: 24, y: 48 } });
+        const save = vi.fn();
+
+        await expect(store.saveOperation(previous, previous, save)).rejects.toThrow('open diagram changed');
+        expect(save).not.toHaveBeenCalled();
+        await store.dispose();
+    });
+
     test('writes to where its file was moved once it is relocated', async () => {
         const store = await ViewStore.open(modelUri() as never, 'Sample', true);
         store.relocate(modelUri('/workspace/views/renamed.tontoview') as never);

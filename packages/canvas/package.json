@@ -9,7 +9,8 @@
     "types": "out/index.d.ts",
     "exports": {
         ".": "./out/index.js",
-        "./draw": "./out/draw.js"
+        "./draw": "./out/draw.js",
+        "./operations": "./out/operations.js"
     },
     "files": [
         "out",

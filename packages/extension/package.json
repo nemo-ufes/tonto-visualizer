@@ -44,7 +44,8 @@
         "./panel/filters": "./src/filters.ts"
     },
     "activationEvents": [
-        "onLanguage:tonto"
+        "onLanguage:tonto",
+        "onCommand:tonto.viz.runViewOperation"
     ],
     "contributes": {
         "commands": [
