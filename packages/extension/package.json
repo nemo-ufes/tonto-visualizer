@@ -62,6 +62,11 @@
                 "icon": "$(symbol-structure)"
             },
             {
+                "command": "tonto.viz.openExploration",
+                "title": "Open State Exploration Diagram",
+                "category": "Tonto"
+            },
+            {
                 "command": "tonto.viz.openWorkspace",
                 "title": "Open Workspace Diagram",
                 "category": "Tonto",

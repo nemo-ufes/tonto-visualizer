@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { StateExplorationApiV1, StateExplorationSnapshot } from 'tonto-language';
+import { ViewSession } from 'tonto-view/session';
+import type { ExplorationControls, ToPanel } from '../src/protocol.js';
 
 /** The editor as far as the panel uses it: one window, whose events the tests fire. */
 const editor = vi.hoisted(() => {
@@ -26,8 +29,11 @@ vi.mock('vscode', async () => {
         ViewColumn: { One: 1, Beside: -2 },
         ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 },
         TabInputWebview: class {},
+        extensions: { getExtension: () => ({ exports: { stateExploration: api } }) },
         workspace: {
             get textDocuments() { return editor.documents; },
+            openTextDocument: (uri: { toString(): string }) =>
+                Promise.resolve(editor.documents.find(one => (one as typeof document).uri.toString() === uri.toString())),
             getWorkspaceFolder: () => undefined,
             getConfiguration: () => ({ get: () => undefined }),
             onDidChangeTextDocument: editor.on('change'),
@@ -59,13 +65,7 @@ vi.mock('vscode', async () => {
 const { StatePanel } = await import('../src/state-panel.js');
 const { URI } = await import('vscode-uri');
 
-interface Sent {
-    view: { nodes: Array<{ id: string; kind: string }>; groups: Array<{ name: string; verdict: string }> };
-    positions: Record<string, { x: number; y: number; width: number; height: number }>;
-    routes: Record<string, unknown>;
-    states: { all: unknown[]; only?: string };
-    fit?: boolean;
-}
+type Sent = Extract<ToPanel, { type: 'model' }> & { states: NonNullable<Extract<ToPanel, { type: 'model' }>['states']> };
 
 /** Two states that do not come out, which a fixture may not have: every one of those validates. */
 const FAILING = `
@@ -80,7 +80,19 @@ state Broken of shop {
 
 let folder: string;
 let text: string;
-let document: { uri: unknown; languageId: string; getText: () => string };
+let document: { uri: ReturnType<typeof URI.parse>; languageId: string; getText: () => string };
+let exploration: StateExplorationSnapshot | undefined;
+const api = {
+    version: 1,
+    get: (uri?: string) => uri === undefined || uri === exploration?.previewUri ? exploration : undefined,
+    onDidChange(listener: (snapshot: StateExplorationSnapshot) => void) {
+        return editor.on('exploration')((event: unknown) => listener(event as StateExplorationSnapshot));
+    },
+    previous: vi.fn<(uri: string) => void>(),
+    next: vi.fn<(uri: string) => Promise<void>>(),
+    cancel: vi.fn<(uri: string) => void>(),
+    saveAsTest: vi.fn<(uri: string) => Promise<void>>()
+} satisfies StateExplorationApiV1;
 
 const models = () => editor.posted.filter(one => one.type === 'model') as unknown as Sent[];
 const last = () => models().at(-1)!;
@@ -99,6 +111,8 @@ beforeEach(async () => {
     const file = join(folder, 'Week.state');
     text = readFileSync(file, 'utf8') + FAILING;
     document = { uri: URI.parse(pathToFileURL(file).toString()), languageId: 'tonto-state', getText: () => text };
+    exploration = undefined;
+    vi.clearAllMocks();
     editor.posted.length = 0;
     editor.documents.splice(0, Infinity, document);
     const opened = StatePanel.open(URI.file(resolve(import.meta.dirname, '..')) as never, document as never);
@@ -204,5 +218,82 @@ describe('the state panel', () => {
         for (const id of Object.keys(before).filter(one => one.startsWith('Monday/'))) {
             expect(all.positions[id]).toEqual(before[id]);
         }
+    });
+});
+
+describe('the shared state exploration', () => {
+    async function openExploration() {
+        const uri = URI.from({ scheme: 'tonto-exploration', path: '/Explored State.state', query: '1' });
+        const session = new ViewSession({ workspace: [folder] });
+        await session.models();
+        const [first, , , empty] = await session.states(document.uri.toString(), text);
+        const instance = (number: number, contents: NonNullable<typeof first>) => ({
+            number, text: '', contents: {
+                ...contents, name: `Instance${number}`, at: { source: uri.toString(), line: 4, column: 1 }
+            }
+        });
+        const initial: StateExplorationSnapshot = {
+            previewUri: uri.toString(), sourceUri: URI.file(join(folder, 'draft.axioms')).toString(),
+            ontologyUri: URI.file(join(folder, 'shop.tonto')).toString(), engine: 'z3',
+            where: '', vary: [], bounds: [], notes: [], maximum: 8, status: 'ready',
+            instance: instance(1, first!), canGoBack: false, canGoNext: true, canSave: false
+        };
+        const preview = { uri, languageId: 'tonto-state', getText: () => { throw new Error('Preview text was evaluated'); } };
+        editor.documents.push(preview);
+        exploration = initial;
+        await StatePanel.openExploration(URI.file(resolve(import.meta.dirname, '..')) as never);
+        return { initial, second: instance(2, empty!), uri: uri.toString() };
+    }
+
+    function publish(snapshot: StateExplorationSnapshot) {
+        exploration = snapshot;
+        editor.fire('exploration', snapshot);
+    }
+
+    test('uses evaluated contents and ontology declarations, and restores a cached instance layout', async () => {
+        const { initial, second, uri } = await openExploration();
+        expect(last().states.exploration).toMatchObject({ number: 1, canGoNext: true, canSave: false });
+        expect(last().view.groups[0]?.source).toMatchObject({ uri, line: 3 });
+        expect(last().view.edges).toContainEqual(expect.objectContaining({ whole: 'source' }));
+        expect(last().view.edges).not.toContainEqual(expect.objectContaining({ name: 'borrows' }));
+        await drawnAfter(() => send({ type: 'states', states: { showComputed: true } }));
+        expect(last().view.edges).toContainEqual(expect.objectContaining({ name: 'borrows', isDefined: true }));
+
+        const at = last().positions['Instance1/Ana']!;
+        const moved = { x: at.x + 12, y: at.y + 12 };
+        send({ type: 'moved', positions: { 'Instance1/Ana': moved }, rerouted: [] });
+        await drawnAfter(() => send({ type: 'display', display: { showColors: false } }));
+        api.next.mockImplementationOnce(async () => publish({ ...initial, instance: second, canGoBack: true }));
+        await drawnAfter(() => send({ type: 'explorationAction', action: 'next' }));
+        expect(api.next).toHaveBeenCalledWith(uri);
+        expect(last().view.groups[0]?.name).toBe('Instance2');
+
+        api.previous.mockImplementationOnce(() => publish(initial));
+        await drawnAfter(() => send({ type: 'explorationAction', action: 'previous' }));
+        expect(api.previous).toHaveBeenCalledWith(uri);
+        expect(last().positions['Instance1/Ana']).toMatchObject(moved);
+        expect(api.next).toHaveBeenCalledTimes(1);
+    });
+
+    test('updates search status without redrawing, filters other sessions, and respects the available actions', async () => {
+        const { initial, uri } = await openExploration();
+        const count = models().length;
+        const status = () => editor.posted.findLast(one => one.type === 'explorationStatus')?.exploration as ExplorationControls | undefined;
+        editor.fire('exploration', { ...initial, previewUri: uri + '0', status: 'stale' });
+        expect(status()).toBeUndefined();
+        send({ type: 'explorationAction', action: 'saveAsTest' });
+        expect(api.saveAsTest).not.toHaveBeenCalled();
+
+        publish({ ...initial, status: 'searching', canGoNext: false });
+        expect(status()).toMatchObject({ status: 'searching', number: 1 });
+        send({ type: 'explorationAction', action: 'cancel' });
+        expect(api.cancel).toHaveBeenCalledWith(uri);
+        publish({ ...initial, status: 'exhausted', message: 'No more instances within scope 8.', canGoNext: false, canSave: true });
+        expect(status()).toMatchObject({ status: 'exhausted', message: 'No more instances within scope 8.' });
+        send({ type: 'explorationAction', action: 'saveAsTest' });
+        expect(api.saveAsTest).toHaveBeenCalledWith(uri);
+        send({ type: 'explorationAction', action: 'next' });
+        expect(api.next).not.toHaveBeenCalled();
+        expect(models()).toHaveLength(count);
     });
 });

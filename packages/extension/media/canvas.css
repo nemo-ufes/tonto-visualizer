@@ -34,6 +34,11 @@ body {
     position: relative;
 }
 
+#chrome {
+    position: relative;
+    z-index: 1;
+}
+
 #toolbar {
     display: flex;
     align-items: center;
@@ -41,6 +46,39 @@ body {
     padding: 2px 6px;
     border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
     background: var(--vscode-editorWidget-background, transparent);
+}
+
+#explorationBar:not([hidden]) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+    background: var(--vscode-editorWidget-background, transparent);
+}
+
+#explorationStatus {
+    color: var(--vscode-descriptionForeground, var(--chrome-muted));
+    overflow-wrap: anywhere;
+}
+
+#explorationDetails {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#explorationDetails[open] {
+    flex-basis: 100%;
+}
+
+#explorationDetails summary {
+    cursor: pointer;
+}
+
+#explorationParameters {
+    margin: 4px 0;
+    padding-inline-start: 20px;
 }
 
 #state {
@@ -252,11 +290,11 @@ button:disabled {
 
 .panel {
     position: absolute;
-    top: 29px;
+    top: calc(100% + 4px);
     right: 10px;
     z-index: 5;
     width: 260px;
-    max-height: calc(100% - 49px);
+    max-height: calc(100vh - 100% - 24px);
     overflow-y: auto;
     padding: 10px;
     border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));

@@ -49,6 +49,10 @@ const contexts = await Promise.all([
         platform: 'node',
         target: 'node20',
         format: 'cjs',
+        // Tonto's Node entry locates optional solver assets at module load. The
+        // visualizer delegates searches to Tonto and does not ship those assets.
+        define: { 'import.meta.url': '__extensionBundleUrl' },
+        banner: { js: 'const __extensionBundleUrl = require("node:url").pathToFileURL(__filename).href;' },
         sourcemap: true,
         metafile: true,
         minify,

@@ -21,7 +21,7 @@ import {
     dropHandle, edgeEnds, handlesFor, lightTheme, moveHandle, overlaps, pathData, rectBetween, relationSpreads, render,
     resizeTo, routeEdge, segmentHitsRect, sizeOf, trianglePoints, VERDICTS
 } from 'tonto-canvas/draw';
-import type { FilterItem, ToPanel } from '../protocol.js';
+import type { ExplorationControls, FilterItem, ToPanel } from '../protocol.js';
 import { BackgroundRenderer } from './background.js';
 
 interface HostApi {
@@ -43,6 +43,19 @@ const busyLabel = document.getElementById('busy');
 const orphansLabel = document.getElementById('orphans');
 const stateChoice = document.getElementById('state') as HTMLSelectElement | null;
 const ontologyDiagramButton = document.getElementById('ontologyDiagram') as HTMLButtonElement | null;
+const explorationBar = document.getElementById('explorationBar');
+const explorationStatus = document.getElementById('explorationStatus');
+const explorationDetails = document.getElementById('explorationDetails');
+const explorationParameters = document.getElementById('explorationParameters');
+const explorationButtons = ([
+    ['previousInstance', 'previous'],
+    ['nextInstance', 'next'],
+    ['saveExploredTest', 'saveAsTest'],
+    ['cancelExploration', 'cancel']
+] as const).map(([id, action]) => ({
+    button: document.getElementById(id) as HTMLButtonElement | null,
+    action
+}));
 
 let view: ViewModel = { groups: [], nodes: [], edges: [], gensets: [] };
 let positions: Record<string, Rect> = {};
@@ -144,6 +157,7 @@ window.addEventListener('message', event => {
         states = message.states;
         element('hide').hidden = states !== undefined;
         fillStates();
+        fillExploration(states?.exploration);
         staleLabel.hidden = !message.stale;
         staleLabel.textContent = message.stale ? `does not parse — showing the last good diagram` : '';
         // The reason, which the label has no room for, so the modeller can see
@@ -174,6 +188,11 @@ window.addEventListener('message', event => {
         }
         if (optionsPanel.hidden === false) {
             fillOptions();
+        }
+    } else if (message.type === 'explorationStatus') {
+        if (states?.exploration) {
+            states.exploration = message.exploration;
+            fillExploration(message.exploration);
         }
     } else if (message.type === 'select') {
         selection = new Set(message.ids);
@@ -1286,6 +1305,62 @@ function fillStates(): void {
 stateChoice?.addEventListener('change', () =>
     host.postMessage({ type: 'states', states: { only: stateChoice.value || null } }));
 
+const explorationLabels: Record<ExplorationControls['status'], string> = {
+    searching: 'Searching…',
+    ready: '',
+    exhausted: 'Search exhausted',
+    'timed-out': 'Search timed out',
+    canceled: 'Search canceled',
+    stale: 'Ontology or axioms changed',
+    failed: 'Search failed',
+    closed: 'Exploration closed'
+};
+
+for (const { button, action } of explorationButtons) {
+    button?.addEventListener('click', () => host.postMessage({ type: 'explorationAction', action }));
+}
+
+function fillExploration(search: ExplorationControls | undefined): void {
+    if (!explorationBar || !explorationStatus || !explorationDetails || !explorationParameters) {
+        return;
+    }
+    explorationBar.hidden = !search;
+    (element('exportButton') as HTMLButtonElement).disabled = !!search && search.number === undefined;
+    if (!search) {
+        return;
+    }
+    const actions = { previous: search.canGoBack, next: search.canGoNext,
+        saveAsTest: search.canSave, cancel: search.status === 'searching' };
+    for (const { button, action } of explorationButtons) {
+        if (button) {
+            button.disabled = !actions[action];
+            if (action === 'cancel') {
+                button.hidden = !actions.cancel;
+            }
+        }
+    }
+    const engine = search.engine === 'z3' ? 'Bundled Z3' : 'Alloy';
+    const scope = search.maximum === undefined ? engine : `${engine}, scope ≤ ${search.maximum}`;
+    const status = search.message ?? explorationLabels[search.status];
+    const label = [search.number === undefined ? '' : `Instance ${search.number}`, scope, status]
+        .filter(Boolean).join(' · ');
+    if (label !== explorationStatus.textContent) {
+        explorationStatus.textContent = label;
+    }
+    const parameters = [
+        ...search.bounds.map(bound => `${bound.type} ${bound.exact ? '=' : '≤'} ${bound.maximum}`),
+        ...(search.where ? [`Where ${search.where}`] : []),
+        ...(search.vary.length ? [`Vary ${search.vary.join(', ')}`] : []),
+        ...search.notes
+    ];
+    explorationDetails.hidden = parameters.length === 0;
+    explorationParameters.replaceChildren(...parameters.map(text => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        return item;
+    }));
+}
+
 /** The options panel is rebuilt from the state the host holds, never from itself. */
 function fillOptions(): void {
     if (!display || !content) {
@@ -1369,8 +1444,10 @@ function fillOptions(): void {
         optionsPanel.append(section('Included', [
             toggle('Links that follow from definitions', ofStates.showComputed,
                 value => host.postMessage({ type: 'states', states: { showComputed: value } })),
-            toggle('Differences from the state it is like', ofStates.showDifferences,
-                value => host.postMessage({ type: 'states', states: { showDifferences: value } }))
+            ...(ofStates.exploration ? [] : [
+                toggle('Differences from the state it is like', ofStates.showDifferences,
+                    value => host.postMessage({ type: 'states', states: { showDifferences: value } }))
+            ])
         ]));
         return;
     }

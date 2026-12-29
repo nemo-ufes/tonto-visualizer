@@ -61,6 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
             await StatePanel.open(context.extensionUri, document);
         }),
+        vscode.commands.registerCommand('tonto.viz.openExploration', () => StatePanel.openExploration(context.extensionUri)),
         vscode.commands.registerCommand('tonto.viz.openWorkspace', async () => {
             const folders = vscode.workspace.workspaceFolders;
             if (!folders?.length) {

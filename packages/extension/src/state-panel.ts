@@ -9,7 +9,8 @@
  */
 
 import * as vscode from 'vscode';
-import type { DisplayOptions, EdgeRoute, LayoutOptions, Placement, ViewModel } from 'tonto-view';
+import type { StateExplorationSnapshot, TontoExtensionApi } from 'tonto-language';
+import type { DeriveStatesInput, DisplayOptions, EdgeRoute, LayoutOptions, Placement, ViewModel } from 'tonto-view';
 import {
     defaultContentOptions, defaultLayoutOptions, defaultStateDisplayOptions, deriveStates, idsAtSource,
     keepingReadable, stateAlone
@@ -21,7 +22,7 @@ import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, stateFileUri, upd
 import { lockDiagramGroup } from './group-lock.js';
 import { panelPage } from './panel-page.js';
 import { isWithinFolder } from './paths.js';
-import type { FromPanel, Rect, ToPanel } from './protocol.js';
+import type { ExplorationAction, ExplorationControls, FromPanel, Rect, ToPanel } from './protocol.js';
 import { Rasters } from './rasters.js';
 import { routesAffectedBy, safeRestoredPlacements } from './restoration.js';
 
@@ -41,6 +42,23 @@ interface Arrangement {
     routes: Record<string, EdgeRoute>;
 }
 
+interface InstanceLayout {
+    arrangement: Arrangement;
+    positions: Record<string, Rect>;
+    past: Arrangement[];
+    future: Arrangement[];
+    isByHand: boolean;
+}
+
+const EXPLORATION_SCHEME = 'tonto-exploration';
+
+function explorationApi() {
+    // VS Code activates the declared extension dependency before the visualizer.
+    const api = vscode.extensions.getExtension<Partial<TontoExtensionApi>>('nemo-ufes.tonto-vscode')?.exports
+        ?.stateExploration;
+    return api?.version === 1 ? api : undefined;
+}
+
 export class StatePanel {
     static current: StatePanel | undefined;
 
@@ -48,6 +66,11 @@ export class StatePanel {
     private document: vscode.TextDocument | undefined;
     private root = '';
     private session: ViewSession | undefined;
+    private readonly explorationApi = explorationApi();
+    private exploration: StateExplorationSnapshot | undefined;
+    private declarations: Pick<DeriveStatesInput, 'relationAt' | 'documentation'> | undefined;
+    private drawnInstance: number | undefined;
+    private readonly instanceLayouts = new Map<number, InstanceLayout>();
     /** Every state of the file, of which `shown` may be one. */
     private view: ViewModel = EMPTY;
     private arrangement: Arrangement = { placements: {}, routes: {} };
@@ -76,7 +99,7 @@ export class StatePanel {
     private work: Promise<void> = Promise.resolve();
     private ready = false;
     private isFitDue = true;
-    private last: ToPanel | undefined;
+    private last: Extract<ToPanel, { type: 'model' }> | undefined;
     private readonly rasters = new Rasters(message => this.post(message));
 
     private constructor(private readonly panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
@@ -85,19 +108,19 @@ export class StatePanel {
         panel.webview.onDidReceiveMessage((message: FromPanel) => void this.receive(message), undefined, this.disposables);
         this.disposables.push(
             vscode.workspace.onDidChangeTextDocument(event => {
-                if (this.isDrawnFrom(event.document) && updateMode() === 'onType') {
+                if (!this.exploration && this.isDrawnFrom(event.document) && updateMode() === 'onType') {
                     this.schedule();
                 }
             }),
             vscode.workspace.onDidSaveTextDocument(document => {
-                if (this.isDrawnFrom(document) && updateMode() === 'onSave') {
+                if (!this.exploration && this.isDrawnFrom(document) && updateMode() === 'onSave') {
                     this.schedule();
                 }
             }),
             vscode.workspace.onDidCloseTextDocument(document => {
                 // Closed without saving, its text is gone, and the session
                 // still has it.
-                if (document !== this.document && this.isDrawnFrom(document)) {
+                if (!this.exploration && document !== this.document && this.isDrawnFrom(document)) {
                     this.closedBuffers.add(document.uri.toString());
                     this.schedule();
                 }
@@ -117,10 +140,34 @@ export class StatePanel {
             }),
             vscode.window.onDidChangeActiveColorTheme(theme => this.post({ type: 'theme', dark: isDark(theme) }))
         );
+        if (this.explorationApi) {
+            this.disposables.push(this.explorationApi.onDidChange(snapshot => this.explorationChanged(snapshot)));
+        }
+    }
+
+    static async openExploration(extensionUri: vscode.Uri): Promise<void> {
+        const api = explorationApi();
+        const search = api?.get();
+        if (!search) {
+            void vscode.window.showInformationMessage(api
+                ? 'Run Tonto: Explore States... to start a state exploration.'
+                : 'Update the Tonto extension to open state explorations as diagrams.');
+            return;
+        }
+        await StatePanel.open(extensionUri, await vscode.workspace.openTextDocument(vscode.Uri.parse(search.previewUri)));
     }
 
     static async open(extensionUri: vscode.Uri, document: vscode.TextDocument): Promise<void> {
         const known = StatePanel.current;
+        if (document.uri.scheme === EXPLORATION_SCHEME) {
+            const api = explorationApi();
+            if (!api?.get(document.uri.toString()) && known?.exploration?.previewUri !== document.uri.toString()) {
+                void vscode.window.showInformationMessage(api
+                    ? 'This state exploration has ended. Run Tonto: Explore States... to start another.'
+                    : 'Update the Tonto extension to open state explorations as diagrams.');
+                return;
+            }
+        }
         if (known) {
             known.panel.reveal(undefined, true);
         } else {
@@ -148,11 +195,27 @@ export class StatePanel {
 
     private async show(document: vscode.TextDocument): Promise<void> {
         if (document.uri.toString() !== this.document?.uri.toString()) {
-            const root = modelRootOf(stateFileUri(document.uri));
-            if (root !== this.root || !this.session) {
-                this.root = root;
-                this.session = new ViewSession({ workspace: [root] });
-                this.closedBuffers.clear();
+            const exploration = document.uri.scheme === EXPLORATION_SCHEME
+                ? this.explorationApi?.get(document.uri.toString()) : undefined;
+            if (document.uri.scheme === EXPLORATION_SCHEME && !exploration) {
+                return;
+            }
+            this.exploration = exploration;
+            this.drawnInstance = undefined;
+            this.instanceLayouts.clear();
+            this.declarations = undefined;
+            this.last = undefined;
+            const source = exploration ? vscode.Uri.parse(exploration.ontologyUri ?? exploration.sourceUri)
+                : stateFileUri(document.uri);
+            if (exploration) {
+                this.session = undefined;
+            } else {
+                const root = modelRootOf(source);
+                if (root !== this.root || !this.session) {
+                    this.root = root;
+                    this.session = new ViewSession({ workspace: [root] });
+                    this.closedBuffers.clear();
+                }
             }
             this.view = EMPTY;
             this.arrangement = { placements: {}, routes: {} };
@@ -163,10 +226,27 @@ export class StatePanel {
             this.isByHand = false;
             this.isRearranging = false;
             this.isFitDue = true;
-            this.panel.title = `States: ${nameOf(document.uri)}`;
+            this.panel.title = exploration ? `State exploration: ${nameOf(source)}` : `States: ${nameOf(document.uri)}`;
+        } else if (this.exploration) {
+            return;
         }
         this.document = document;
         await this.refresh();
+    }
+
+    private explorationChanged(snapshot: StateExplorationSnapshot): void {
+        const previous = this.exploration;
+        if (previous?.previewUri !== snapshot.previewUri) {
+            return;
+        }
+        this.exploration = snapshot;
+        if (snapshot.instance?.number !== previous.instance?.number) {
+            void this.refresh();
+        } else if (this.last?.states) {
+            const controls = this.explorationControls(snapshot);
+            this.last = { ...this.last, states: { ...this.last.states, exploration: controls } };
+            this.post({ type: 'explorationStatus', exploration: controls });
+        }
     }
 
     private schedule(): void {
@@ -192,6 +272,12 @@ export class StatePanel {
     private async refreshNow(generation: number): Promise<void> {
         const { document, session } = this;
         const isOver = () => generation !== this.generation;
+        if (this.exploration) {
+            if (!isOver()) {
+                await this.refreshExploration(this.exploration, isOver);
+            }
+            return;
+        }
         if (!document || !session || isOver()) {
             return;
         }
@@ -238,6 +324,64 @@ export class StatePanel {
         await this.install(keepingReadable(this.view, derived));
     }
 
+    private async refreshExploration(snapshot: StateExplorationSnapshot, isOver: () => boolean): Promise<void> {
+        const { instance, ontologyUri, sourceUri } = snapshot;
+        if (!instance) {
+            this.send();
+            return;
+        }
+        if (!this.declarations) {
+            // Tonto already evaluated the candidate, possibly against a draft. Read the
+            // structural declarations here only to draw the ends and kinds of its links.
+            const ontology = vscode.Uri.parse(ontologyUri ?? sourceUri);
+            const root = modelRootOf(ontology);
+            const session = new ViewSession({ workspace: [root] });
+            for (const open of vscode.workspace.textDocuments) {
+                if (open.languageId === 'tonto' && open.uri.scheme === 'file'
+                    && (open.isDirty || isWithinFolder(open.uri.fsPath, root))) {
+                    await session.update(open.uri.toString(), open.getText());
+                }
+            }
+            await session.models();
+            if (isOver()) {
+                return;
+            }
+            this.declarations = { relationAt: session.relations(), documentation: session.documentation() };
+            this.panel.title = `State exploration: ${nameOf(ontology)}`;
+        }
+        const view = deriveStates({ states: [instance.contents], ...this.declarations, options: this.options });
+        if (instance.number === this.drawnInstance) {
+            await this.install(view);
+        } else {
+            await this.installInstance(instance.number, view, isOver);
+        }
+    }
+
+    private async installInstance(number: number, view: ViewModel, isOver: () => boolean): Promise<void> {
+        const previous = this.instanceLayouts.get(number);
+        const arrangement = previous?.arrangement ?? { placements: {}, routes: {} };
+        const positions = await this.positionsFor(view, arrangement.placements);
+        if (isOver()) {
+            return;
+        }
+        if (this.drawnInstance !== undefined) {
+            const { arrangement, positions, past, future, isByHand } = this;
+            this.instanceLayouts.set(this.drawnInstance, { arrangement, positions, past, future, isByHand });
+        }
+        this.drawnInstance = number;
+        this.view = view;
+        this.arrangement = arrangement;
+        this.positions = previous?.positions ?? {};
+        this.past = previous?.past ?? [];
+        this.future = previous?.future ?? [];
+        this.isByHand = previous?.isByHand ?? false;
+        this.isRearranging = false;
+        this.selected.clear();
+        this.isFitDue = true;
+        this.setPositions(positions, arrangement.placements);
+        this.send();
+    }
+
     /** Places what is new in the view and shows it. */
     private async install(view: ViewModel): Promise<void> {
         if (this.isRearranging) {
@@ -263,16 +407,20 @@ export class StatePanel {
 
     private async place(view: ViewModel, placements: Record<string, Placement>): Promise<void> {
         const document = this.document;
+        const positions = await this.positionsFor(view, placements);
+        if (document === this.document) {
+            this.view = view;
+            this.setPositions(positions, placements);
+        }
+    }
+
+    private positionsFor(view: ViewModel, placements: Record<string, Placement>): Promise<Record<string, Rect>> {
         const sizes = drawnSizes(view, this.sizes(view), placements);
         const saved = Object.fromEntries(view.nodes.flatMap(node => {
             const at = placements[node.id];
             return at ? [[node.id, { x: at.x, y: at.y, ...sizes[node.id]! }] as const] : [];
         }));
-        const positions = await placeStates(view, sizes, saved, this.layoutRequest(), this.onlyShown() !== undefined);
-        if (document === this.document) {
-            this.view = view;
-            this.setPositions(positions, placements);
-        }
+        return placeStates(view, sizes, saved, this.layoutRequest(), this.onlyShown() !== undefined);
     }
 
     /** Takes over new positions, and drops the bends of every line whose surroundings moved. */
@@ -370,10 +518,18 @@ export class StatePanel {
         return stateAlone(this.view, this.onlyShown());
     }
 
+    private explorationControls(snapshot: StateExplorationSnapshot): ExplorationControls {
+        const { engine, where, vary, maximum, bounds, notes, status, message } = snapshot;
+        const settled = this.drawnInstance === snapshot.instance?.number;
+        return { engine, where, vary, maximum, bounds, notes, status, message, number: this.drawnInstance,
+            canGoBack: settled && snapshot.canGoBack, canGoNext: settled && snapshot.canGoNext,
+            canSave: settled && snapshot.canSave };
+    }
+
     private send(): void {
         const shown = this.shown();
         const only = this.onlyShown();
-        const message: ToPanel = {
+        const message: Extract<ToPanel, { type: 'model' }> = {
             type: 'model',
             view: shown,
             positions: Object.fromEntries(shown.nodes.map(node => [node.id, this.positions[node.id]!])),
@@ -387,6 +543,7 @@ export class StatePanel {
             states: {
                 all: this.view.groups.map(({ id, name, verdict }) => ({ id, name, verdict: verdict ?? 'unchecked' })),
                 ...(only ? { only } : {}),
+                ...(this.exploration ? { exploration: this.explorationControls(this.exploration) } : {}),
                 ...this.options
             },
             ...(this.isFitDue ? { fit: true } : {})
@@ -473,6 +630,9 @@ export class StatePanel {
                 }
                 return;
             }
+            case 'explorationAction':
+                await this.explore(message.action);
+                return;
             case 'display':
                 await this.enqueue(async () => {
                     if (message.display.routing && message.display.routing !== this.display.routing) {
@@ -517,11 +677,29 @@ export class StatePanel {
         }
     }
 
+    private async explore(action: ExplorationAction): Promise<void> {
+        const { exploration: snapshot, explorationApi: api } = this;
+        if (!api || !snapshot) {
+            return;
+        }
+        const { canGoBack, canGoNext, canSave, status } = this.explorationControls(snapshot);
+        const enabled = { previous: canGoBack, next: canGoNext, saveAsTest: canSave, cancel: status === 'searching' };
+        if (enabled[action] === true) {
+            try {
+                await api[action](snapshot.previewUri);
+            } catch (error) {
+                void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+            }
+        }
+    }
+
     private async reveal(id: string): Promise<void> {
         const edge = this.view.edges.find(one => one.id === id);
         const location = (this.view.nodes.find(one => one.id === id) ?? this.view.groups.find(one => one.id === id))?.source
             ?? (edge && 'source_' in edge ? edge.source_ : undefined);
-        if (!location) {
+        const search = this.exploration;
+        if (!location || (search && location.uri === search.previewUri
+            && (search.status === 'closed' || search.instance?.number !== this.drawnInstance))) {
             return;
         }
         const uri = vscode.Uri.parse(location.uri);
@@ -540,9 +718,19 @@ export class StatePanel {
             return;
         }
         const shown = this.shown();
+        const { positions, display, layout: { direction }, arrangement: { routes } } = this;
         const one = this.onlyShown() ? `-${shown.groups[0]!.name}` : '';
+        const suffix = format ?? 'svg';
+        let defaultUri = document.uri.with({ path: document.uri.path.replace(/\.state$/, `${one}.${suffix}`) });
+        if (this.exploration) {
+            if (this.drawnInstance === undefined) {
+                return;
+            }
+            const source = vscode.Uri.parse(this.exploration.ontologyUri ?? this.exploration.sourceUri);
+            defaultUri = vscode.Uri.joinPath(source, '..', `Instance${this.drawnInstance}.${suffix}`);
+        }
         const target = await vscode.window.showSaveDialog({
-            defaultUri: document.uri.with({ path: document.uri.path.replace(/\.state$/, `${one}.${format ?? 'svg'}`) }),
+            defaultUri,
             filters: { ...(format === 'png' ? {} : { SVG: ['svg'] }), ...(format === 'svg' ? {} : { PNG: ['png'] }) }
         });
         if (!target) {
@@ -550,8 +738,8 @@ export class StatePanel {
         }
         try {
             const { svg } = render({
-                view: shown, positions: this.positions, routes: this.arrangement.routes, display: this.display,
-                direction: this.layout.direction, theme: isDark(vscode.window.activeColorTheme) ? darkTheme : lightTheme
+                view: shown, positions, routes, display, direction,
+                theme: isDark(vscode.window.activeColorTheme) ? darkTheme : lightTheme
             });
             const wanted = format ?? (target.path.toLowerCase().endsWith('.png') ? 'png' : 'svg');
             await vscode.workspace.fs.writeFile(target,
@@ -573,6 +761,8 @@ export class StatePanel {
 
     private dispose(): void {
         StatePanel.current = undefined;
+        this.document = undefined;
+        this.ready = false;
         this.generation += 1;
         clearTimeout(this.pending);
         void vscode.commands.executeCommand('setContext', 'tontoVizStatesOpen', false);

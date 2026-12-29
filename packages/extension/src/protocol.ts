@@ -11,6 +11,7 @@
 import type {
     ContentOptions, DisplayOptions, EdgeRoute, LayoutOptions, Placement, StateVerdict, ViewModel
 } from 'tonto-view';
+import type { StateExplorationSnapshot } from 'tonto-language';
 
 export interface Rect {
     x: number;
@@ -26,6 +27,13 @@ export interface FilterItem {
     ids: string[];
     label: string;
 }
+
+export type ExplorationAction = 'previous' | 'next' | 'cancel' | 'saveAsTest';
+
+/** Only what the toolbar needs. The ontology and the evaluated state stay in the host. */
+export type ExplorationControls = Pick<StateExplorationSnapshot,
+    'engine' | 'where' | 'vary' | 'maximum' | 'bounds' | 'notes' | 'status' | 'message' |
+    'canGoBack' | 'canGoNext' | 'canSave'> & { number?: number };
 
 /** Host → panel. */
 export type ToPanel =
@@ -59,6 +67,7 @@ export type ToPanel =
             only?: string;
             showComputed: boolean;
             showDifferences: boolean;
+            exploration?: ExplorationControls;
         };
         /** Centre and scale this newly opened view once; later redraws preserve the viewport. */
         fit?: boolean;
@@ -70,6 +79,7 @@ export type ToPanel =
          */
         orphans?: string[];
     }
+    | { type: 'explorationStatus'; exploration: ExplorationControls }
     | { type: 'select'; ids: string[] }
     | { type: 'theme'; dark: boolean }
     /**
@@ -106,6 +116,7 @@ export type FromPanel =
     | { type: 'content'; content: Partial<ContentOptions> }
     /** Which states to draw, and what of them. A null `only` is all of them. */
     | { type: 'states'; states: { only?: string | null; showComputed?: boolean; showDifferences?: boolean } }
+    | { type: 'explorationAction'; action: ExplorationAction }
     | { type: 'autoLayout'; only?: string[] }
     | { type: 'hide'; ids: string[] }
     | { type: 'show'; ids: string[] }

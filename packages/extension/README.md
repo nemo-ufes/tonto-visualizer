@@ -78,6 +78,12 @@ The first finding is under the title, and the individuals it is about are marked
 
 When a file has several states, the list in the toolbar shows them all or only one. The gear has the links that follow from definitions, which are left out at first, and the marks for differences. You can drag individuals and arrange them again, but the arrangement of a state diagram is not saved.
 
+### Explore valid instances
+
+Run **Tonto: Explore States...** from an ontology or its axioms. Then use **Open State Diagram** from the text preview or run **Tonto: Open State Exploration Diagram** from the Command Palette. This requires a Tonto extension build that exposes the state exploration API.
+
+**Previous Instance** and **Next Instance** keep the diagram and text preview on the same result. Each instance is a standalone alternative within the search scope. The toolbar shows when the search finishes or times out, and lets you cancel a running search or save an eligible instance as a test. If you move individuals, their positions are kept when you revisit that instance while the exploration stays open in the diagram.
+
 ## Arrange it by hand
 
 Drag classes to arrange them; select several with a marquee; pin, align and distribute them. Select a line to show its handles: drag a hollow midpoint to add a bend, drag a solid handle to move one, and press Delete to remove it. **Tonto: Arrange Diagram Automatically** places whatever you have not placed yourself; adding a class never moves the ones you have already arranged. **Tonto: Undo Diagram Change** and **Redo** step through arrangement changes.

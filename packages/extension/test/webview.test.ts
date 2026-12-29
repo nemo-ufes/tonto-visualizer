@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import type { ViewModel } from 'tonto-view';
 import { defaultContentOptions, defaultDisplayOptions, defaultLayoutOptions, defaultStateDisplayOptions } from 'tonto-view';
+import type { ExplorationControls } from '../src/protocol.js';
 import { PANEL_BODY } from '../src/webview/skeleton.js';
 
 const messages: unknown[] = [];
@@ -563,6 +564,41 @@ describe('the webview and its host protocol', () => {
         document.getElementById('views')!.click();
 
         expect(posted('chooseView').at(-1)).toEqual({ type: 'chooseView' });
+    });
+
+    test('shows exploration navigation and updates its status without a new diagram', () => {
+        const send = (data: unknown) => window.dispatchEvent(new MessageEvent('message', { data }));
+        const button = (id: string) => document.getElementById(id) as HTMLButtonElement;
+        const controls: ExplorationControls = {
+            engine: 'z3', status: 'ready', number: 1, maximum: 10, bounds: [],
+            notes: ['Finite attribute values'], where: 'some p: Person', vary: ['Loan.bike'],
+            canGoBack: false, canGoNext: true, canSave: false
+        };
+        send({
+            type: 'model', view: { kind: 'states', groups: [], gensets: [], nodes: [], edges: [] },
+            positions: {}, routes: {}, display: defaultStateDisplayOptions, content: defaultContentOptions,
+            layout: defaultLayoutOptions, packages: [], filters: [], hasMultipleViews: false,
+            states: { all: [], showComputed: false, showDifferences: true, exploration: controls }
+        });
+        const bar = document.getElementById('explorationBar')!;
+        expect(bar.hidden).toBe(false);
+        expect(button('previousInstance').disabled).toBe(true);
+        expect(button('saveExploredTest').disabled).toBe(true);
+        expect(document.getElementById('explorationStatus')!.textContent).toContain('Instance 1 · Bundled Z3, scope ≤ 10');
+        expect(document.getElementById('explorationParameters')!.textContent).toContain('Vary Loan.bike');
+        button('nextInstance').click();
+        expect(posted('explorationAction').at(-1)).toEqual({ type: 'explorationAction', action: 'next' });
+
+        send({ type: 'explorationStatus', exploration: { ...controls, status: 'searching', canGoNext: false } });
+        expect(button('nextInstance').disabled).toBe(true);
+        expect(button('cancelExploration').hidden).toBe(false);
+        button('cancelExploration').click();
+        expect(posted('explorationAction').at(-1)).toEqual({ type: 'explorationAction', action: 'cancel' });
+        send({ type: 'explorationStatus', exploration: { ...controls, status: 'timed-out', canGoNext: false } });
+        expect(document.getElementById('explorationStatus')!.textContent).toContain('Search timed out');
+        expect(button('cancelExploration').hidden).toBe(true);
+        sendModel();
+        expect(bar.hidden).toBe(true);
     });
 
     /**
