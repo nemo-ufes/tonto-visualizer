@@ -529,9 +529,11 @@ export class StatePanel {
     }
 
     private explorationControls(snapshot: StateExplorationSnapshot): ExplorationControls {
-        const { engine, where, vary, maximum, bounds, notes, status, message } = snapshot;
+        const { engine, where, vary, maximum, bounds, coverage, notes, status, message, instance } = snapshot;
         const settled = this.drawnInstance === snapshot.instance?.number;
         return { engine, where, vary, maximum, bounds, notes, status, message, number: this.drawnInstance,
+            ...(coverage ? { coverage } : {}),
+            ...(settled && instance?.target ? { example: instance.target.name } : {}),
             canGoBack: settled && snapshot.canGoBack, canGoNext: settled && snapshot.canGoNext,
             canSave: settled && snapshot.canSave };
     }

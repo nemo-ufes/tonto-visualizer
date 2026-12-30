@@ -1316,6 +1316,26 @@ const explorationLabels: Record<ExplorationControls['status'], string> = {
     closed: 'Exploration closed'
 };
 
+const explorationEngines: Record<ExplorationControls['engine'], string> = {
+    alloy: 'Alloy',
+    z3: 'Bundled Z3',
+    tonto: 'Tonto'
+};
+
+/**
+ * Who is searching, and how far. A solver looks within a scope; Tonto goes
+ * through the declarations and constructs an example of each.
+ */
+function explorationProgress({ engine, maximum, coverage }: ExplorationControls): string {
+    // The installed Tonto can be newer than this panel. An engine it has no
+    // name for is shown as Tonto calls it, not taken for one of the others.
+    const name = explorationEngines[engine] ?? engine;
+    if (coverage) {
+        return coverage.total === 0 ? name : `${name}, declaration ${coverage.attempted} of ${coverage.total}`;
+    }
+    return maximum === undefined ? name : `${name}, scope ≤ ${maximum}`;
+}
+
 for (const { button, action } of explorationButtons) {
     button?.addEventListener('click', () => host.postMessage({ type: 'explorationAction', action }));
 }
@@ -1339,11 +1359,12 @@ function fillExploration(search: ExplorationControls | undefined): void {
             }
         }
     }
-    const engine = search.engine === 'z3' ? 'Bundled Z3' : 'Alloy';
-    const scope = search.maximum === undefined ? engine : `${engine}, scope ≤ ${search.maximum}`;
-    const status = search.message ?? explorationLabels[search.status];
-    const label = [search.number === undefined ? '' : `Instance ${search.number}`, scope, status]
-        .filter(Boolean).join(' · ');
+    const status = search.message
+        ?? (search.engine === 'tonto' && search.status === 'searching' ? 'Creating the next example…' : explorationLabels[search.status]);
+    const label = [
+        search.number === undefined ? '' : `${search.engine === 'tonto' ? 'Example' : 'Instance'} ${search.number}`,
+        search.example, explorationProgress(search), status
+    ].filter(Boolean).join(' · ');
     if (label !== explorationStatus.textContent) {
         explorationStatus.textContent = label;
     }

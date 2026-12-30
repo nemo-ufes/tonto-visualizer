@@ -324,6 +324,11 @@ describe('the shared state exploration', () => {
 
         publish({ ...initial, status: 'searching', canGoNext: false });
         expect(status()).toMatchObject({ status: 'searching', number: 1 });
+        const target = { name: 'Loan', kind: 'type', where: 'some Loan' } as const;
+        const coverage = { total: 12, attempted: 3, skipped: 1 };
+        publish({ ...initial, engine: 'tonto', maximum: undefined, coverage, instance: { ...initial.instance!, target } });
+        expect(status()).toMatchObject({ engine: 'tonto', coverage, example: 'Loan', number: 1 });
+        publish({ ...initial, status: 'searching', canGoNext: false });
         send({ type: 'explorationAction', action: 'cancel' });
         expect(api.cancel).toHaveBeenCalledWith(uri);
         publish({ ...initial, status: 'exhausted', message: 'No more instances within scope 8.', canGoNext: false, canSave: true });

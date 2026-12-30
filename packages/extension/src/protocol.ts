@@ -32,8 +32,12 @@ export type ExplorationAction = 'previous' | 'next' | 'cancel' | 'saveAsTest';
 
 /** Only what the toolbar needs. The ontology and the evaluated state stay in the host. */
 export type ExplorationControls = Pick<StateExplorationSnapshot,
-    'engine' | 'where' | 'vary' | 'maximum' | 'bounds' | 'notes' | 'status' | 'message' |
-    'canGoBack' | 'canGoNext' | 'canSave'> & { number?: number };
+    'engine' | 'where' | 'vary' | 'maximum' | 'bounds' | 'coverage' | 'notes' | 'status' | 'message' |
+    'canGoBack' | 'canGoNext' | 'canSave'> & {
+        number?: number;
+        /** The declaration the state is an example of, when Tonto constructed it for one. */
+        example?: string;
+    };
 
 /** Host → panel. */
 export type ToPanel =

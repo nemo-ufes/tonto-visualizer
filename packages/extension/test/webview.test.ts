@@ -597,6 +597,23 @@ describe('the webview and its host protocol', () => {
         send({ type: 'explorationStatus', exploration: { ...controls, status: 'timed-out', canGoNext: false } });
         expect(document.getElementById('explorationStatus')!.textContent).toContain('Search timed out');
         expect(button('cancelExploration').hidden).toBe(true);
+
+        const status = (exploration: ExplorationControls) => {
+            send({ type: 'explorationStatus', exploration });
+            return document.getElementById('explorationStatus')!.textContent;
+        };
+        expect(status({ ...controls, engine: 'alloy' })).toBe('Instance 1 · Alloy, scope ≤ 10');
+        const examples: ExplorationControls = {
+            ...controls, engine: 'tonto', maximum: undefined, where: '', vary: [], notes: [],
+            coverage: { total: 12, attempted: 3, skipped: 1 }, number: 2, example: 'Loan'
+        };
+        expect(status(examples)).toBe('Example 2 · Loan · Tonto, declaration 3 of 12');
+        expect(status({ ...examples, status: 'searching' })).toContain('Creating the next example…');
+        expect(status({ ...examples, status: 'searching', number: undefined, example: undefined, coverage: undefined }))
+            .toBe('Tonto · Creating the next example…');
+        expect(status({ ...examples, status: 'exhausted', message: 'Constructed 11 of 12 examples.' }))
+            .toBe('Example 2 · Loan · Tonto, declaration 3 of 12 · Constructed 11 of 12 examples.');
+        expect(status({ ...controls, engine: 'later' as ExplorationControls['engine'] })).toBe('Instance 1 · later, scope ≤ 10');
         sendModel();
         expect(bar.hidden).toBe(true);
     });
