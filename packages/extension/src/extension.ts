@@ -41,7 +41,7 @@ export function activate(context: vscode.ExtensionContext): void {
             moved = [];
             void DiagramPanel.current?.followRename(event.files, followed);
         }),
-        vscode.commands.registerCommand('tonto.viz.open', async (resource?: vscode.Uri, view?: vscode.Uri) => {
+        vscode.commands.registerCommand('tonto.viz.open', async (resource?: vscode.Uri, view?: unknown) => {
             const document = resource
                 ? await vscode.workspace.openTextDocument(resource)
                 : vscode.window.activeTextEditor?.document;
@@ -49,7 +49,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 vscode.window.showErrorMessage('Open a .tonto file to draw it.');
                 return;
             }
-            await DiagramPanel.open(context.extensionUri, document, view);
+            // Menu invocations pass an editor-group object or selected-URI array
+            // as the second argument, not a view URI.
+            await DiagramPanel.open(context.extensionUri, document, view instanceof vscode.Uri ? view : undefined);
         }),
         vscode.commands.registerCommand('tonto.viz.openStates', async (resource?: vscode.Uri) => {
             const document = resource
