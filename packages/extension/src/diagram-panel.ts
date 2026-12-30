@@ -17,7 +17,7 @@ import type { ViewMove } from './rename.js';
 import { arrangeView } from 'tonto-canvas';
 import type { ViewOperationHost } from 'tonto-canvas/operations';
 import { darkTheme, drawnSizes, lightTheme, movedTo, placeNewNodes, render, sizeOf } from 'tonto-canvas/draw';
-import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, updateMode } from './editor.js';
+import { followsEditor, hasModelRoot, isAxioms, isDark, modelRootOf, nameOf, updateMode } from './editor.js';
 import { filterItemsOf, filterView } from './filters.js';
 import { lockDiagramGroup } from './group-lock.js';
 import { isWithinFolder } from './paths.js';
@@ -145,7 +145,8 @@ export class DiagramPanel {
             }
         }));
         this.disposables.push(vscode.window.onDidChangeActiveTextEditor(editor => {
-            if (!this.workspaceFolders && editor?.document.languageId === 'tonto' && followsEditor()) {
+            if (!this.workspaceFolders && editor?.document.languageId === 'tonto' && followsEditor()
+                && hasModelRoot(() => modelRootOf(editor.document.uri))) {
                 void this.show(editor.document);
             }
         }));
@@ -170,6 +171,8 @@ export class DiagramPanel {
             await DiagramPanel.current.show(document, viewUri);
             return;
         }
+        // Asked before there is a panel, which a refusal would leave empty.
+        modelRootOf(document.uri);
         const panel = vscode.window.createWebviewPanel(
             'tontoDiagram',
             'Tonto diagram',
@@ -258,6 +261,9 @@ export class DiagramPanel {
 
     /** Points the diagram at a document, loading its arrangement. */
     async show(document: vscode.TextDocument, requestedView?: vscode.Uri): Promise<void> {
+        // Before anything of what is shown is let go: a document whose model
+        // cannot be told leaves the panel as it was.
+        const folder = modelRootOf(document.uri);
         this.workspaceFolders = undefined;
         this.workspaceFolderItems = undefined;
         const viewUri = viewToShow(
@@ -277,7 +283,6 @@ export class DiagramPanel {
             return;
         }
         this.fitNextView = true;
-        const folder = modelRootOf(document.uri);
         const session = new ViewSession({ workspace: [folder] });
         await this.viewRenames.flush();
         await this.keepReading();

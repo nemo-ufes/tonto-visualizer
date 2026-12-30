@@ -39,6 +39,19 @@ export function modelRootOf(uri: vscode.Uri): string {
     return root;
 }
 
+/**
+ * Whether the root can be told, for a panel following the editor: nobody asked
+ * for that document to be drawn, so it is passed over and not an error.
+ */
+export function hasModelRoot(root: () => string): boolean {
+    try {
+        root();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** By name, since the language id comes from whichever tonto extension is installed. */
 export function isAxioms(document: vscode.TextDocument): boolean {
     return document.uri.scheme === 'file' && isAxiomDocument(document.uri.path);

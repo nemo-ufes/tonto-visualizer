@@ -155,6 +155,35 @@ describe('the state panel', () => {
         expect(after.positions).toEqual(before.positions);
     });
 
+    test('leaves no empty panel behind when it cannot tell the model', async () => {
+        editor.fire('dispose', undefined);
+        const lost = { uri: URI.from({ scheme: 'elsewhere', path: '/Lost.state' }), languageId: 'tonto-state', getText: () => text };
+        await expect(StatePanel.open(URI.file(resolve(import.meta.dirname, '..')) as never, lost as never))
+            .rejects.toThrow('Cannot tell which model Lost.state belongs to.');
+        expect(StatePanel.current).toBeUndefined();
+    });
+
+    test('follows the editor past a document that does not say where its model is', async () => {
+        const rejected = vi.fn();
+        process.on('unhandledRejection', rejected);
+        try {
+            const count = models().length;
+            // An example made from an ontology imported by URL has no file to be beside.
+            for (const uri of [
+                URI.from({ scheme: 'elsewhere', path: '/Lost.state' }),
+                URI.from({ scheme: 'tonto-example-state', path: '/Lost.state', query: 'witness tonto-cache:/source.tonto' })
+            ]) {
+                editor.fire('active', { document: { uri, languageId: 'tonto-state', getText: () => text } });
+            }
+            await new Promise(done => setTimeout(done, 20));
+            expect(rejected).not.toHaveBeenCalled();
+            expect(models()).toHaveLength(count);
+            await drawnAfter(() => editor.fire('change', { document }));
+        } finally {
+            process.off('unhandledRejection', rejected);
+        }
+    });
+
     test('draws every state of the file, and fits them once', async () => {
         expect(last().view.groups.map(group => group.name)).toEqual(['Monday', 'Late', 'Two', 'Empty', 'Tuesday', 'Broken']);
         expect(last().fit).toBe(true);
@@ -286,6 +315,14 @@ describe('the shared state exploration', () => {
         await StatePanel.openExploration(extensionUri);
         expect(searches()).toBe(2);
         expect(last().states.exploration).toMatchObject({ number: 1 });
+    });
+
+    test('refuses an ontology whose model it cannot tell, before opening a panel', async () => {
+        const { initial } = await openExploration();
+        editor.fire('dispose', undefined);
+        exploration = { ...initial, ontologyUri: 'file:///shop.tonto' };
+        await expect(StatePanel.openExploration(extensionUri)).rejects.toThrow('Cannot tell which model shop.tonto belongs to.');
+        expect(StatePanel.current).toBeUndefined();
     });
 
     test('uses evaluated contents and ontology declarations, and restores a cached instance layout', async () => {

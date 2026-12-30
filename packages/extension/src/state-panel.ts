@@ -18,7 +18,7 @@ import {
 import { isStateDocument, ViewSession } from 'tonto-view/session';
 import { autoLayout, placeStates } from 'tonto-canvas';
 import { boundsOf, darkTheme, drawnSizes, fontMetrics, lightTheme, movedTo, render, sizeOf } from 'tonto-canvas/draw';
-import { followsEditor, isAxioms, isDark, modelRootOf, nameOf, stateFileUri, updateMode } from './editor.js';
+import { followsEditor, hasModelRoot, isAxioms, isDark, modelRootOf, nameOf, stateFileUri, updateMode } from './editor.js';
 import { lockDiagramGroup } from './group-lock.js';
 import { panelPage } from './panel-page.js';
 import { isWithinFolder } from './paths.js';
@@ -57,6 +57,15 @@ function explorationApi() {
     const api = vscode.extensions.getExtension<Partial<TontoExtensionApi>>('nemo-ufes.tonto-vscode')?.exports
         ?.stateExploration;
     return api?.version === 1 ? api : undefined;
+}
+
+/** The file a document's states are about, and where its model starts. Throws if that cannot be told. */
+function originOf(
+    document: vscode.TextDocument, exploration: StateExplorationSnapshot | undefined
+): { source: vscode.Uri; root: string } {
+    const source = exploration ? vscode.Uri.parse(exploration.ontologyUri ?? exploration.sourceUri)
+        : stateFileUri(document.uri);
+    return { source, root: modelRootOf(source) };
 }
 
 export class StatePanel {
@@ -126,7 +135,8 @@ export class StatePanel {
                 }
             }),
             vscode.window.onDidChangeActiveTextEditor(editor => {
-                if (editor && isStates(editor.document) && followsEditor()) {
+                if (editor && isStates(editor.document) && followsEditor()
+                    && hasModelRoot(() => originOf(editor.document, this.explorationOf(editor.document)).root)) {
                     void this.show(editor.document);
                 }
             }),
@@ -179,6 +189,8 @@ export class StatePanel {
         if (known) {
             known.panel.reveal(undefined, true);
         } else {
+            // Asked before there is a panel, which a refusal would leave empty.
+            originOf(document, explorationApi()?.get(document.uri.toString()));
             const panel = vscode.window.createWebviewPanel(
                 'tontoStates',
                 'Tonto states',
@@ -201,24 +213,25 @@ export class StatePanel {
         return this.panel.active;
     }
 
+    private explorationOf(document: vscode.TextDocument): StateExplorationSnapshot | undefined {
+        return document.uri.scheme === EXPLORATION_SCHEME ? this.explorationApi?.get(document.uri.toString()) : undefined;
+    }
+
     private async show(document: vscode.TextDocument): Promise<void> {
         if (document.uri.toString() !== this.document?.uri.toString()) {
-            const exploration = document.uri.scheme === EXPLORATION_SCHEME
-                ? this.explorationApi?.get(document.uri.toString()) : undefined;
+            const exploration = this.explorationOf(document);
             if (document.uri.scheme === EXPLORATION_SCHEME && !exploration) {
                 return;
             }
             // Before anything of the last document is let go: a document whose
             // model cannot be told leaves the panel as it was.
-            const source = exploration ? vscode.Uri.parse(exploration.ontologyUri ?? exploration.sourceUri)
-                : stateFileUri(document.uri);
-            const root = exploration ? undefined : modelRootOf(source);
+            const { source, root } = originOf(document, exploration);
             this.exploration = exploration;
             this.drawnInstance = undefined;
             this.instanceLayouts.clear();
             this.declarations = undefined;
             this.last = undefined;
-            if (root === undefined) {
+            if (exploration) {
                 this.session = undefined;
             } else {
                 if (root !== this.root || !this.session) {
