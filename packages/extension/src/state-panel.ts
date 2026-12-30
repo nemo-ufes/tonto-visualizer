@@ -147,12 +147,20 @@ export class StatePanel {
 
     static async openExploration(extensionUri: vscode.Uri): Promise<void> {
         const api = explorationApi();
-        const search = api?.get();
-        if (!search) {
-            void vscode.window.showInformationMessage(api
-                ? 'Run Tonto: Explore States... to start a state exploration.'
-                : 'Update the Tonto extension to open state explorations as diagrams.');
+        if (!api) {
+            void vscode.window.showInformationMessage('Update the Tonto extension to open state explorations as diagrams.');
             return;
+        }
+        let search = api.get();
+        // A search that ended without a state is still the last one, and has nothing to draw.
+        if (!search?.instance && search?.status !== 'searching') {
+            // Done once a first state is found. Tonto says itself why there is
+            // none, and nobody has to be told that they canceled.
+            await vscode.commands.executeCommand('tonto.exploreStates');
+            search = api.get();
+            if (!search?.instance) {
+                return;
+            }
         }
         await StatePanel.open(extensionUri, await vscode.workspace.openTextDocument(vscode.Uri.parse(search.previewUri)));
     }

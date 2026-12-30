@@ -14,6 +14,7 @@ const editor = vi.hoisted(() => {
         listeners,
         documents: [] as unknown[],
         posted: [] as Array<Record<string, unknown>>,
+        executeCommand: vi.fn<(command: string, ...rest: unknown[]) => Promise<void>>(() => Promise.resolve()),
         fire: (name: string, event: unknown) => (listeners.get(name) ?? []).forEach(one => one(event)),
         on: (name: string) => (listener: (event: unknown) => void) => {
             listeners.set(name, [...listeners.get(name) ?? [], listener]);
@@ -58,7 +59,7 @@ vi.mock('vscode', async () => {
                 }
             })
         },
-        commands: { executeCommand: () => Promise.resolve() }
+        commands: { executeCommand: editor.executeCommand }
     };
 });
 
@@ -237,6 +238,9 @@ describe('the state panel', () => {
 });
 
 describe('the shared state exploration', () => {
+    const extensionUri = URI.file(resolve(import.meta.dirname, '..')) as never;
+    const searches = () => editor.executeCommand.mock.calls.filter(([command]) => command === 'tonto.exploreStates').length;
+
     async function openExploration() {
         const uri = URI.from({ scheme: 'tonto-exploration', path: '/Explored State.state', query: '1' });
         const session = new ViewSession({ workspace: [folder] });
@@ -256,7 +260,7 @@ describe('the shared state exploration', () => {
         const preview = { uri, languageId: 'tonto-state', getText: () => { throw new Error('Preview text was evaluated'); } };
         editor.documents.push(preview);
         exploration = initial;
-        await StatePanel.openExploration(URI.file(resolve(import.meta.dirname, '..')) as never);
+        await StatePanel.openExploration(extensionUri);
         return { initial, second: instance(2, empty!), uri: uri.toString() };
     }
 
@@ -264,6 +268,25 @@ describe('the shared state exploration', () => {
         exploration = snapshot;
         editor.fire('exploration', snapshot);
     }
+
+    test('starts an exploration when none is open, and draws what it finds', async () => {
+        const { initial } = await openExploration();
+        expect(searches()).toBe(0);
+        await StatePanel.open(extensionUri, document as never);
+        expect(last().states.exploration).toBeUndefined();
+
+        exploration = undefined;
+        await StatePanel.openExploration(extensionUri);
+        expect(searches()).toBe(1);
+        expect(last().states.exploration).toBeUndefined();
+
+        // One that found nothing is not open either.
+        exploration = { ...initial, instance: undefined, status: 'exhausted' };
+        editor.executeCommand.mockImplementationOnce(async () => { exploration = initial; });
+        await StatePanel.openExploration(extensionUri);
+        expect(searches()).toBe(2);
+        expect(last().states.exploration).toMatchObject({ number: 1 });
+    });
 
     test('uses evaluated contents and ontology declarations, and restores a cached instance layout', async () => {
         const { initial, second, uri } = await openExploration();

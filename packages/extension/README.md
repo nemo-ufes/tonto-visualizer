@@ -80,7 +80,7 @@ When a file has several states, the list in the toolbar shows them all or only o
 
 ### Explore valid instances
 
-Run **Tonto: Explore States...** from an ontology or its axioms. Then use **Open State Diagram** from the text preview or run **Tonto: Open State Exploration Diagram** from the Command Palette. This requires a Tonto extension build that exposes the state exploration API.
+Run **Tonto: Explore States...** from an ontology or its axioms. Then use **Open State Diagram** from the text preview or run **Tonto: Open State Exploration Diagram** from the Command Palette. With no exploration open, that command starts one and draws the first state it finds. This requires a Tonto extension build that exposes the state exploration API.
 
 **Previous Instance** and **Next Instance** keep the diagram and text preview on the same result. Each instance is a standalone alternative within the search scope. The toolbar shows when the search finishes or times out, and lets you cancel a running search or save an eligible instance as a test. If you move individuals, their positions are kept when you revisit that instance while the exploration stays open in the diagram.
 
