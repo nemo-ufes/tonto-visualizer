@@ -30,7 +30,13 @@ export function modelRootOf(uri: vscode.Uri): string {
         return folder.uri.fsPath;
     }
     const path = uri.fsPath;
-    return path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
+    const root = path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
+    if (!root) {
+        // A virtual document has a name and no folder. An empty root is read
+        // as `/`, and the session then loads every model on the disk.
+        throw new Error(`Cannot tell which model ${nameOf(uri)} belongs to.`);
+    }
+    return root;
 }
 
 /** By name, since the language id comes from whichever tonto extension is installed. */
@@ -38,12 +44,18 @@ export function isAxioms(document: vscode.TextDocument): boolean {
     return document.uri.scheme === 'file' && isAxiomDocument(document.uri.path);
 }
 
-/** Virtual examples carry the originating axioms URI after their side in the query. */
+/** Examples of what an axiom allows and forbids, and states constructed for an ontology. */
+const EXAMPLE_SCHEMES = ['tonto-example', 'tonto-example-state'];
+
+/**
+ * Virtual examples have a name for a path. The file they were made from, of
+ * axioms or the ontology itself, comes after their side in the query.
+ */
 export function stateFileUri(uri: vscode.Uri): vscode.Uri {
-    if (uri.scheme === 'tonto-example') {
+    if (EXAMPLE_SCHEMES.includes(uri.scheme)) {
         const origin = vscode.Uri.parse(uri.query.slice(uri.query.indexOf(' ') + 1));
         if (origin.scheme !== 'file') {
-            throw new Error('The state example has no originating axioms file.');
+            throw new Error('The state example does not say which file it was made from.');
         }
         return vscode.Uri.joinPath(origin, '..', nameOf(uri));
     }

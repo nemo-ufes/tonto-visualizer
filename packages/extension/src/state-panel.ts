@@ -200,17 +200,19 @@ export class StatePanel {
             if (document.uri.scheme === EXPLORATION_SCHEME && !exploration) {
                 return;
             }
+            // Before anything of the last document is let go: a document whose
+            // model cannot be told leaves the panel as it was.
+            const source = exploration ? vscode.Uri.parse(exploration.ontologyUri ?? exploration.sourceUri)
+                : stateFileUri(document.uri);
+            const root = exploration ? undefined : modelRootOf(source);
             this.exploration = exploration;
             this.drawnInstance = undefined;
             this.instanceLayouts.clear();
             this.declarations = undefined;
             this.last = undefined;
-            const source = exploration ? vscode.Uri.parse(exploration.ontologyUri ?? exploration.sourceUri)
-                : stateFileUri(document.uri);
-            if (exploration) {
+            if (root === undefined) {
                 this.session = undefined;
             } else {
-                const root = modelRootOf(source);
                 if (root !== this.root || !this.session) {
                     this.root = root;
                     this.session = new ViewSession({ workspace: [root] });

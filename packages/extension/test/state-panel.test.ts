@@ -127,16 +127,31 @@ afterEach(() => {
 });
 
 describe('the state panel', () => {
-    test.each(['untitled', 'tonto-example'])('draws unsaved %s states with their originating axioms', async scheme => {
-        const uri = scheme === 'untitled'
+    test.each([
+        ['untitled', undefined],
+        ['tonto-example', 'allowed shop.axioms'],
+        ['tonto-example-state', 'witness shop.tonto']
+    ])('draws unsaved %s states with the axioms of the ontology they are about', async (scheme, query) => {
+        const [side, origin] = query?.split(' ') ?? [];
+        const uri = origin === undefined
             ? URI.file(join(folder, 'Unsaved.state')).with({ scheme })
-            : URI.from({ scheme, path: '/Unsaved.state', query: `allowed ${URI.file(join(folder, 'shop.axioms'))}` });
+            : URI.from({ scheme, path: '/Unsaved.state', query: `${side} ${URI.file(join(folder, origin))}` });
         const preview = { uri, languageId: 'tonto-state', getText: () => text };
         editor.documents.push(preview);
         await StatePanel.open(URI.file(resolve(import.meta.dirname, '..')) as never, preview as never);
         expect(last().view.groups.find(group => group.name === 'Late')?.verdict).toBe('violates-as-expected');
         expect(last().view.nodes.length).toBeGreaterThan(0);
         expect((last().view.nodes.find(node => node.id === 'Monday/Ana') as unknown as { source: { uri: string } }).source.uri).toBe(uri.toString());
+    });
+
+    test('keeps what it shows when a document does not say where its model is', async () => {
+        const before = last();
+        const lost = { uri: URI.from({ scheme: 'elsewhere', path: '/Lost.state' }), languageId: 'tonto-state', getText: () => text };
+        await expect(StatePanel.open(URI.file(resolve(import.meta.dirname, '..')) as never, lost as never))
+            .rejects.toThrow('Cannot tell which model Lost.state belongs to.');
+        const after = await drawnAfter(() => editor.fire('change', { document }));
+        expect(after.view.groups).toEqual(before.view.groups);
+        expect(after.positions).toEqual(before.positions);
     });
 
     test('draws every state of the file, and fits them once', async () => {
